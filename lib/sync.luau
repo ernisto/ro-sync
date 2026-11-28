@@ -92,7 +92,7 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 	local synced = (snapshot or prev).input
 	local local_changes = api.diff(synced, input)
 
-	if next(local_changes) == nil and next(api.diff(synced, prev.input)) == nil then
+	if opts.ignore_cloud and next(local_changes) == nil and next(api.diff(synced, prev.input)) == nil then
 		sync_logger.noop(key)
 		return prev :: any
 	end
