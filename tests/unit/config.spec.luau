@@ -211,7 +211,7 @@ function run.missing_value_file_keeps_manifest_readable()
 	local ok, manifest = pcall(state_fs.load_input, `{dir}/cloud.yml`)
 	fs.removeDir(dir)
 
-	expect.truthy(ok, manifest)
+	expect.truthy(ok, tostring(manifest))
 	expect.eq(manifest.configs.motd.value, nil, 'value stays untracked')
 end
 

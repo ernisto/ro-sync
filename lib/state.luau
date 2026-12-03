@@ -200,7 +200,7 @@ local ENTRY_MAPS: { [string]: true } =
 local function merge_extended(lock: lock, raw: any)
 	local shared: any = parse_lock_data(tbl.applied(raw or {}, { version = 1 }))
 	local owned = lock.owned or {}
-	local inherited = {}
+	local inherited: { [string]: { [string]: true } } = {}
 
 	for key, value in shared do
 		if key == 'version' or key == 'extends' or key == 'owned' then continue end

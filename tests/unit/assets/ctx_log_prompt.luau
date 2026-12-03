@@ -12,7 +12,12 @@ end
 
 local joins = {}
 for i = 1, 3 do
-	table.insert(joins, ctx_log.spawn(ctx_log.prompt, 'confirm', `q{i}`))
+	table.insert(
+		joins,
+		ctx_log.spawn(function()
+			ctx_log.prompt('confirm', `q{i}`)
+		end)
+	)
 end
 for _, join in joins do
 	join()
