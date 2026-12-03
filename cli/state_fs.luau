@@ -1,5 +1,6 @@
 local cloud = require '@pkg/ro_cloud'
 local config = require '@lib/resources/config'
+local ctx_log = require '@utils/ctx_log'
 local fs = require '@lune/fs'
 local http = require '@utils/http'
 local serde = require '@lune/serde'
@@ -38,8 +39,12 @@ local function resolve_manifest_files(manifest: state.manifest)
 		local path = entry.value_file
 		if not path then continue end
 
-		local content = fs.isFile(path) and fs.readFile(path) or error(`configs.{key}.value_file: no file at {path}`)
-		config.load_value_file(entry, content, `configs.{key}`)
+		-- a missing file only leaves the value untracked, failing would make the whole manifest unreadable
+		if not fs.isFile(path) then
+			ctx_log.warn(`configs.{key}.value_file: no file at {path}, its value wont sync`)
+			continue
+		end
+		config.load_value_file(entry, fs.readFile(path), `configs.{key}`)
 	end
 end
 

@@ -1,8 +1,10 @@
 local config = require '@lib/resources/config'
 local expect = require '@test/expect'
+local fs = require '@lune/fs'
 local http = require '@utils/http'
 local sm = require '@test/sync_mock'
 local state = require '@lib/state'
+local state_fs = require '@cli/state_fs'
 
 type call = { method: string, base: string, repository: string?, body: any }
 
@@ -197,6 +199,20 @@ configs:
 			:find("'value':", 1, true),
 		'value_file values stay in the file'
 	)
+end
+
+function run.missing_value_file_keeps_manifest_readable()
+	local dir = 'tests/unit/tmp_value_file'
+	fs.writeDir(dir)
+	fs.writeFile(
+		`{dir}/cloud.yml`,
+		'version: 1\nowner: { user: 1 }\nconfigs:\n  motd: { type: string, value_file: gone.txt }\n'
+	)
+	local ok, manifest = pcall(state_fs.load_input, `{dir}/cloud.yml`)
+	fs.removeDir(dir)
+
+	expect.truthy(ok, manifest)
+	expect.eq(manifest.configs.motd.value, nil, 'value stays untracked')
 end
 
 function run.update_publishes_value()
