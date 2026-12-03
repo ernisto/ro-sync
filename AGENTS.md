@@ -20,6 +20,8 @@ luau-lsp analyze --platform standard --base-luaurc .luaurc --ignore **/*_package
 pesde x ernisto/test --   # runs all *.spec.luau (unit + integration), no network needed
 ```
 
+- Run all three before calling a change done; type errors count as failures, not just tests. If the `luau-lsp` shim fails with `os error 3`, the version pinned in `aftman.toml` isn't installed: run the installed binary from `~/.rokit/tool-storage/johnnymorganz/luau-lsp/<version>/` directly.
+- Old solver: nested table props are invariant, so a `config_data` won't fit a type that adds optional fields; cast (`:: T`) or annotate literal sets (`local s: { [string]: true } = {}`).
 - Tests use a tiny homegrown framework: `tests/expect.luau` (assertions), `tests/mock.luau`, `tests/sync_mock.luau` (product/lock/api builders). Alias `@test` → `tests/`.
 - Integration specs are still offline: they use a mock `product_api` and round-trip YAML through `tests/integration/assets/` (tmp files are cleaned up by the specs).
 
