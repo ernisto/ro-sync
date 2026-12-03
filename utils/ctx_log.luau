@@ -122,7 +122,27 @@ local function clear_line()
 	end
 end
 
+-- spawned threads can prompt at once (e.g. missing api key scopes), so prompts queue and run one at a time
+local prompting = false
+local prompt_queue: { thread } = {}
+local terminal = { prompt = stdio.prompt :: (...any) -> any } -- swappable in tests, stdio is readonly
+
 local function prompt(kind: any, raw_message: any, default_or_options: any): any
+	if prompting then
+		table.insert(prompt_queue, coroutine.running())
+		coroutine.yield() -- resumed owning the prompt
+	end
+	prompting = true
+
+	-- a spawned thread's buffered lines are the prompt's context, show them before asking
+	local ctx = ensure_ctx()
+	if ctx.lines then
+		for _, line in ctx.lines do
+			print(line)
+		end
+		table.clear(ctx.lines)
+	end
+
 	-- lune prepends a 2-char marker to the message and each option, so drop 2 chars to keep the tree aligned
 	local prefix = string.sub(current_prefix(), 3)
 
@@ -135,9 +155,14 @@ local function prompt(kind: any, raw_message: any, default_or_options: any): any
 		end
 	end
 
-	local result = stdio.prompt(kind, message, options)
-	if type(raw_message) == 'string' then clear_line() end
+	local ok, result = pcall(terminal.prompt, kind, message, options)
+	if ok and type(raw_message) == 'string' then stdio.write '\27[1A\r\27[2K' end
 
+	local waiter = table.remove(prompt_queue, 1)
+	prompting = waiter ~= nil
+	if waiter then task.spawn(waiter) end
+
+	if not ok then error(result, 0) end
 	return result
 end
 
@@ -197,6 +222,8 @@ return table.freeze {
 	spawn = spawn,
 	try = (try_result :: any) :: <A..., R...>((A...) -> R..., A...) -> (boolean, R...),
 	prompt = prompt :: (() -> string) & ((kind: 'text', message: string?, default: string?) -> string) & ((kind: 'confirm', message: string, default: boolean?) -> boolean) & ((kind: 'select', message: string?, options: { string }) -> number?) & ((kind: 'multiselect', message: string?, options: { string }) -> { number }?),
+
+	terminal = terminal,
 
 	colors = c,
 }

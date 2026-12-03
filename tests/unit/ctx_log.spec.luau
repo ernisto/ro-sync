@@ -18,4 +18,10 @@ function run.should_flush_spawned_logs_grouped_after_join()
 	expect.truthy(result.stdout:find 'boom', 'spawned error is logged')
 end
 
+function run.should_not_prompt_concurrently()
+	local result = process.exec('lune', { 'run', 'tests/unit/assets/ctx_log_prompt.luau' })
+	expect.eq(result.ok, true, result.stderr)
+	expect.truthy(result.stdout:find 'serial', result.stdout)
+end
+
 return run
