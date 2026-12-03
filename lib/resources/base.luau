@@ -160,15 +160,14 @@ local function diff_file(from: file, to: file): file?
 	return nil
 end
 
--- cloud never knows file hashes: a read keeps the lock's, so an unchanged local file stays unchanged
+-- cloud never knows file hashes (and lists dont know versions): a read keeps what the lock knows,
+-- so an unchanged local file stays unchanged
 local function with_lock_hashes(lock_input: { [string]: any }, read: { [string]: any }): { [string]: any }
 	local out = table.clone(read)
 	for key, file in read do
 		local locked = lock_input[key]
 		local is_file = type(file) == 'table' and file.assetid ~= nil and file.hash == nil
-		if is_file and type(locked) == 'table' and locked.hash then
-			out[key] = tbl.applied(file, { hash = locked.hash })
-		end
+		if is_file and type(locked) == 'table' and locked.hash then out[key] = tbl.applied(locked, file) end
 	end
 	return out
 end

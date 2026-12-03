@@ -46,6 +46,13 @@ local function assign_pending(
 	end
 end
 
+-- a list read refreshes the lock like a sync does: what the read lacks (file hashes, value hashes, sub-locks) stays
+local function refreshed(prev: any, identity: { [string]: any }, data: { [string]: any }): any
+	local prev_input = prev and prev.input or {}
+	local input = tbl.applied(prev_input, base.with_lock_hashes(prev_input, data))
+	return tbl.applied(prev or {}, tbl.applied(identity, { input = input }))
+end
+
 -- functions
 local function await_import_products(
 	api: product_api,
@@ -61,11 +68,11 @@ local function await_import_products(
 
 	local function apply(key: string, read: any)
 		local data = tbl.subtraction(read, { universe_id = true, product_id = true })
-		resources.lock.products[key] = {
-			universe_id = read.universe_id,
-			product_id = read.product_id,
-			input = data,
-		}
+		resources.lock.products[key] = refreshed(
+			resources.lock.products[key],
+			{ universe_id = read.universe_id, product_id = read.product_id },
+			data
+		)
 
 		local input = resources.manifest.products[key]
 		resources.manifest.products[key] = if input
@@ -103,11 +110,8 @@ local function await_import_passes(
 
 	local function apply(key: string, read: any)
 		local data = tbl.subtraction(read, { universe_id = true, pass_id = true })
-		resources.lock.passes[key] = {
-			universe_id = universe_id,
-			pass_id = read.pass_id,
-			input = data,
-		}
+		resources.lock.passes[key] =
+			refreshed(resources.lock.passes[key], { universe_id = universe_id, pass_id = read.pass_id }, data)
 
 		local input = resources.manifest.passes[key]
 		resources.manifest.passes[key] = if input
@@ -145,11 +149,8 @@ local function await_import_places(
 
 	local function apply(key: string, read: any)
 		local data = tbl.subtraction(read, { universe_id = true, place_id = true })
-		resources.lock.places[key] = {
-			universe_id = read.universe_id,
-			place_id = read.place_id,
-			input = data,
-		}
+		resources.lock.places[key] =
+			refreshed(resources.lock.places[key], { universe_id = read.universe_id, place_id = read.place_id }, data)
 
 		local input = resources.manifest.places[key]
 		resources.manifest.places[key] = if input
@@ -180,8 +181,7 @@ local function await_import_universe(
 	resources: state.resources
 )
 	local read = api.get(session, { universe_id = universe_id })
-	local prev = resources.lock.universe
-	resources.lock.universe = { universe_id = universe_id, input = read, configuration = prev and prev.configuration }
+	resources.lock.universe = refreshed(resources.lock.universe, { universe_id = universe_id }, read)
 
 	local input = resources.manifest.universe
 	resources.manifest.universe = if input then state.mask_universe(read, input) else { conflicts = {} }
@@ -197,7 +197,8 @@ local function await_import_configs(
 	resources: state.resources
 )
 	for key, read in api.list(session, { universe_id = universe_id }) do
-		resources.lock.configs[key] = { universe_id = universe_id, key = key, input = read :: config.config_lock_data }
+		resources.lock.configs[key] =
+			refreshed(resources.lock.configs[key], { universe_id = universe_id, key = key }, read)
 
 		local input = resources.manifest.configs[key]
 		resources.manifest.configs[key] = if input

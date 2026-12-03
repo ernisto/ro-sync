@@ -190,7 +190,7 @@ function run.imports_universe_from_merged_read()
 
 	import.await_import_universe(api, nil :: any, UNIVERSE_ID, resources)
 
-	expect.eq(resources.lock.universe.input, read)
+	expect.eq(resources.lock.universe.input.private_server_price, 0)
 	expect.truthy(resources.manifest.universe.conflicts, 'default manifest carries empty conflicts')
 end
 
@@ -208,8 +208,59 @@ function run.refreshes_present_universe_lock()
 
 	import.await_import_universe(api, nil :: any, UNIVERSE_ID, resources)
 
-	expect.eq(resources.lock.universe.input, read)
+	expect.eq(resources.lock.universe.input.vr, false)
 	expect.eq(resources.lock.universe.configuration, configuration, 'configuration lock is kept')
+end
+
+function run.reimport_keeps_what_list_reads_lack()
+	local resources = empty_resources()
+	resources.lock.configs = {}
+	resources.manifest.configs = {}
+
+	local configuration = { input = { genre = 'All' } }
+	resources.lock.products.pack = {
+		universe_id = UNIVERSE_ID,
+		product_id = PRODUCT_ID,
+		input = { name = 'Cloud Pack', icon_file = { assetid = 7, hash = 'abc' } },
+	}
+	resources.lock.places.start = {
+		universe_id = UNIVERSE_ID,
+		place_id = PLACE_ID,
+		input = { display_name = 'Start', asset_file = { assetid = PLACE_ID, hash = 'def', version = 3 } },
+		configuration = configuration,
+	}
+	resources.lock.configs.cfg =
+		{ universe_id = UNIVERSE_ID, key = 'cfg', input = { type = 'number', value_hash = 'h1' }, order = { 'a' } }
+
+	local function api(reads: any): any
+		return {
+			list = function()
+				return reads
+			end,
+		}
+	end
+	import.await_import_products(
+		api { read_product { icon_file = { assetid = 7 } } },
+		nil :: any,
+		UNIVERSE_ID,
+		resources
+	)
+	import.await_import_places(api { read_place() }, nil :: any, UNIVERSE_ID, resources)
+	import.await_import_configs(api { cfg = { type = 'number' } }, nil :: any, UNIVERSE_ID, resources)
+
+	local product = resources.lock.products.pack
+	expect.eq(product.input.icon_file.hash, 'abc')
+	expect.eq(product.input.price, 100)
+	expect.eq(product.input.product_id, nil)
+
+	local place = resources.lock.places.start
+	expect.eq(place.input.asset_file.hash, 'def')
+	expect.eq(place.input.asset_file.version, 3)
+	expect.eq(place.configuration, configuration)
+
+	local cfg = resources.lock.configs.cfg
+	expect.eq(cfg.input.value_hash, 'h1')
+	expect.eq(cfg.order[1], 'a')
 end
 
 return run
