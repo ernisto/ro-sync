@@ -197,7 +197,7 @@ local function await_import_configs(
 	resources: state.resources
 )
 	for key, read in api.list(session, { universe_id = universe_id }) do
-		resources.lock.configs[key] = { universe_id = universe_id, key = key, input = read }
+		resources.lock.configs[key] = { universe_id = universe_id, key = key, input = read :: config.config_lock_data }
 
 		local input = resources.manifest.configs[key]
 		resources.manifest.configs[key] = if input

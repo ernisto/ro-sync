@@ -221,7 +221,7 @@ local function merge_extended(lock: lock, raw: any)
 	end
 	lock.inherited = inherited
 
-	local extended = {}
+	local extended: { [string]: true } = {}
 	for key in raw or {} do
 		if key ~= 'version' then extended[key] = true end
 	end

@@ -21,7 +21,7 @@ export type config_input = config_data & {
 	conflicts: { [string]: any },
 }
 -- `order`: item names of an `as_array` config, by array index; the lock keeps `value_hash`, `value` only in memory
-export type config_lock_data = config_data & { value_hash: string? }
+export type config_lock_data = { type: config_type, description: string?, value: any?, value_hash: string? }
 export type config_lock = { universe_id: number, key: string, input: config_lock_data, order: { string }? }
 
 -- configs without `value` are created with the type's zero value
@@ -242,7 +242,7 @@ local function create(session: session, ctx: { universe_id: number }, input: con
 		entry = { value = value, description = entry and entry.description }
 	end
 
-	local input_data = from_full_entry(entry :: full_entry, tracks_value)
+	local input_data = from_full_entry(entry :: full_entry, tracks_value) :: config_lock_data
 	return { universe_id = ctx.universe_id, key = key, input = input_data, order = input.order }
 end
 
