@@ -37,6 +37,7 @@ export type lock = {
 	universe_id: number,
 	extends: extends?,
 	owned: { [string]: true }?, -- fields written in the extending file, set when `extends` is
+	inherited: { [string]: { [string]: true } }?, -- entries of owned maps that come from the extension
 	universe: universe.universe_lock?,
 	passes: { [string]: pass.pass_lock },
 	places: { [string]: place.place_lock },
@@ -190,15 +191,34 @@ local function parse_lock(content: buffer): lock
 	return parse_lock_data(serde.decode('yaml', content))
 end
 
--- extended fields replace the ones the extending file doesnt own
+-- resource maps both files can hold entries of
+local ENTRY_MAPS: { [string]: true } =
+	{ products = true, passes = true, places = true, configs = true, thumbnails = true, assets = true }
+
+-- extended fields replace the ones the extending file doesnt own;
+-- owned maps keep their entries and take the extension's other ones, which stay the extension's on save
 local function merge_extended(lock: lock, raw: any)
 	local shared: any = parse_lock_data(tbl.applied(raw or {}, { version = 1 }))
 	local owned = lock.owned or {}
+	local inherited = {}
 
 	for key, value in shared do
-		if key == 'version' or key == 'extends' or key == 'owned' or owned[key] then continue end
-		(lock :: any)[key] = value
+		if key == 'version' or key == 'extends' or key == 'owned' then continue end
+		if not owned[key] then
+			(lock :: any)[key] = value
+			continue
+		end
+		if not ENTRY_MAPS[key] then continue end
+
+		local entries = (lock :: any)[key]
+		inherited[key] = {}
+		for entry_key, entry in value do
+			if entries[entry_key] ~= nil then continue end
+			entries[entry_key] = entry
+			inherited[key][entry_key] = true
+		end
 	end
+	lock.inherited = inherited
 end
 
 -- encoding
@@ -221,7 +241,7 @@ local function encode_manifest(data: manifest): string
 end
 local function encode_lock_data(data: lock): { [string]: any }
 	local out: any = tbl.applied(data, { version = 1 })
-	out.owned = nil
+	out.owned, out.inherited = nil, nil
 
 	out.products = base.encode_map(data.products, product.encode_lock_entry)
 	out.passes = base.encode_map(data.passes, pass.encode_lock_entry)
@@ -236,19 +256,36 @@ local function encode_lock(data: lock): string
 	return yaml.encode(encode_lock_data(data))
 end
 
--- (own fields, extended fields) of a lock with `extends`
+-- (own fields, extended fields) of a lock with `extends`; owned maps share only their inherited entries,
+-- so the extension gets updates of its entries but never new ones
 local function split_lock(data: lock): ({ [string]: any }, { [string]: any })
 	local out = encode_lock_data(data)
-	local owned = data.owned or {}
+	local owned, inherited = data.owned or {}, data.inherited or {}
 	local own, shared = { version = 1, extends = out.extends }, { version = 1 }
 
 	for key, value in out do
 		if key == 'version' or key == 'extends' then continue end
-		if owned[key] then
-			own[key] = value
-		else
+		if not owned[key] then
 			shared[key] = value
+			continue
 		end
+
+		local from_extension = inherited[key]
+		if not from_extension then
+			own[key] = value
+			continue
+		end
+
+		local mine, theirs = {}, {}
+		for entry_key, entry in value do
+			if from_extension[entry_key] then
+				theirs[entry_key] = entry
+			else
+				mine[entry_key] = entry
+			end
+		end
+		own[key] = mine
+		shared[key] = theirs
 	end
 	return own, shared
 end

@@ -98,11 +98,49 @@ function run.extends_any_field_and_keeps_fields_owned_by_others()
 
 	expect.truthy(configs ~= nil, 'non-owned fields load from the extension')
 	expect.eq(products.mine.product_id, 6, 'owned fields stay local')
-	expect.eq(products.other, nil)
+	expect.eq(products.other.product_id, 5, 'owned maps take the extension entries they dont define')
 	expect.truthy(shared.configs.b ~= nil, 'new entries of extended fields go to the extension')
 	expect.eq(shared.products.other.product_id, 5, 'extension keeps fields it holds for other states')
+	expect.eq(shared.products.mine, nil)
 	expect.eq(next(own.configs), nil)
 	expect.eq(own.products.mine.product_id, 6)
+	expect.eq(own.products.other, nil, 'inherited entries are not copied into the extending state')
+end
+
+function run.extension_gets_updates_but_not_new_entries_of_owned_maps()
+	fs.writeDir(TMP)
+	fs.writeFile(
+		`{TMP}/shared.yml`,
+		'version: 1\nconfigs: { base: { universe_id: 7, input: { type: string, value: old } } }\n'
+	)
+	fs.writeFile(
+		`{TMP}/state.yml`,
+		table.concat({
+			'version: 1',
+			'universe_id: 7',
+			`extends: \{ file: {TMP}/shared.yml }`,
+			'configs: { mine: { universe_id: 7, input: { type: number } } }',
+		}, '\n')
+	)
+
+	local lock = state_fs.load_lock(`{TMP}/state.yml`)
+	state_fs.await_load_extends(lock)
+	lock.configs.base.input.value = 'new'
+	lock.configs.added = { universe_id = 7, key = 'added', input = { type = 'boolean' } } :: any
+	state_fs.save_resources(resources_of(lock), `{TMP}/cloud.yml`, `{TMP}/state.yml`)
+
+	local shared = state.parse_lock(buffer.fromstring(fs.readFile(`{TMP}/shared.yml`)))
+	local own = state.parse_lock(buffer.fromstring(fs.readFile(`{TMP}/state.yml`)))
+	local reloaded = state_fs.load_lock(`{TMP}/state.yml`)
+	state_fs.await_load_extends(reloaded)
+	fs.removeDir(TMP)
+
+	expect.eq(shared.configs.base.input.value, 'new', 'extension gets updates of its entries')
+	expect.eq(shared.configs.added, nil, 'extension never gets new entries')
+	expect.eq(shared.configs.mine, nil)
+	expect.truthy(own.configs.added ~= nil, 'new entries stay in the extending state')
+	expect.eq(own.configs.base, nil)
+	expect.truthy(reloaded.configs.base and reloaded.configs.mine and reloaded.configs.added, 'all layered back')
 end
 
 return run

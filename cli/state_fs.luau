@@ -159,7 +159,16 @@ local function await_save_lock(lock: state.lock, lock_path: string, session: clo
 		if owned[key] then merged[key] = value end
 	end
 	for key, value in shared do
-		merged[key] = value
+		if not owned[key] or type(value) ~= 'table' then
+			merged[key] = value
+			continue
+		end
+		-- inherited entries of an owned map: only updates, the extension's other entries stay
+		local entries = table.clone(merged[key] or {})
+		for entry_key, entry in value do
+			entries[entry_key] = entry
+		end
+		merged[key] = entries
 	end
 
 	if extends.file then

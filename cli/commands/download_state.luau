@@ -3,8 +3,6 @@ local cli = require '@utils/cli'
 local ctx_log = require '@utils/ctx_log'
 local fs = require '@lune/fs'
 local process = require '@lune/process'
-local serde = require '@lune/serde'
-local yaml = require '@utils/yaml'
 
 local auth_guidance = require '@cli/auth_guidance'
 local state = require '@lib/state'
@@ -19,7 +17,6 @@ local CONTENT, CONTENTS = args.optional_files('content', {
 cli.strict()
 
 -- run
-local raw = serde.decode('yaml', fs.readFile(STATE_PATH))
 local lock = state.parse_lock(buffer.fromstring(fs.readFile(STATE_PATH)))
 local store = lock.extends and lock.extends.rbxstore
 	or ctx_log.throw(`{STATE_PATH} doesnt reference a data store, see \`ro-sync state upload --ref\``)
@@ -29,13 +26,9 @@ local session = auth_guidance.authenticate_key(args.API_KEY, args.API_KEY ~= nil
 local value = state_fs.await_read_store(lock, store, session)
 	or ctx_log.throw(`data store entry {store.store}/{store.key} doesnt exist`)
 
--- fields the referencing state owns win, like when extending
-local downloaded = table.clone(value)
-for key, own in raw do
-	if key ~= 'extends' then downloaded[key] = own end
-end
-local content = yaml.encode(downloaded)
-state.parse_lock(buffer.fromstring(content))
+state.merge_extended(lock, value)
+lock.extends = nil
+local content = state.encode_lock(lock)
 
 if not CONTENT then
 	print(content)
