@@ -221,7 +221,7 @@ function run.configuration_sub_tables_round_trip()
 		'  group: 1',
 		'universe:',
 		'  configuration:',
-		'    avatar_type: 1',
+		'    avatar_type: MorphToR15',
 		'    avatar_min_scales:',
 		'      height: 0.9',
 		'places:',
@@ -233,7 +233,7 @@ function run.configuration_sub_tables_round_trip()
 
 	local function check(manifest: any)
 		local universe_config = assert(manifest.universe.configuration, 'universe configuration')
-		expect.eq(universe_config.avatar_type, 1)
+		expect.eq(universe_config.avatar_type, 'MorphToR15')
 		expect.eq(universe_config.avatar_min_scales.height, 0.9)
 		expect.eq(assert(manifest.places.start.configuration, 'place configuration').allow_copying, true)
 	end

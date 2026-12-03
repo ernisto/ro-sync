@@ -44,7 +44,26 @@ local PERMISSIONS: base.field_map = {
 local FIELDS: base.field_map = {
 	name = { 'name', 'string' },
 	description = { 'description', 'string' },
-	genre = { 'genre', 'number' },
+	genre = {
+		'genre',
+		{
+			'All',
+			'Adventure',
+			'Tutorial',
+			'Funny',
+			'Ninja',
+			'FPS',
+			'Scary',
+			'Fantasy',
+			'War',
+			'Pirate',
+			'RPG',
+			'SciFi',
+			'Sports',
+			'TownAndCity',
+			'WildWest',
+		},
+	},
 	promotional_text = { 'promotionalText', 'string' },
 	allow_private_servers = { 'allowPrivateServers', 'boolean' },
 	permissions = { 'permissions', 'table', PERMISSIONS },
@@ -61,10 +80,10 @@ local FIELDS: base.field_map = {
 
 	-- avatar
 	engine_avatar_settings = { 'engineAvatarSettings', 'string' },
-	avatar_type = { 'universeAvatarType', 'number' },
-	animation_type = { 'universeAnimationType', 'number' },
-	collision_type = { 'universeCollisionType', 'number' },
-	joint_positioning_type = { 'universeJointPositioningType', 'number' },
+	avatar_type = { 'universeAvatarType', { 'MorphToR6', 'PlayerChoice', 'MorphToR15' } },
+	animation_type = { 'universeAnimationType', { 'Standard', 'PlayerChoice' } },
+	collision_type = { 'universeCollisionType', { 'InnerBox', 'OuterBox' } },
+	joint_positioning_type = { 'universeJointPositioningType', { 'Standard', 'ArtistIntent' } },
 	avatar_asset_overrides = { 'universeAvatarAssetOverrides', 'table' }, -- { [type name]: override }, see below
 	avatar_min_scales = { 'universeAvatarMinScales', 'table', SCALES },
 	avatar_max_scales = { 'universeAvatarMaxScales', 'table', SCALES },

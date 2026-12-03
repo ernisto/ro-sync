@@ -260,6 +260,12 @@ function run.configuration_maps_nested_fields_to_api()
 	expect.eq(base.from_api(universe_configuration.FIELDS, api).avatar_min_scales.body_type, 0.5)
 end
 
+function run.configuration_enums_accept_only_their_names()
+	universe_configuration.parse_input({ collision_type = 'OuterBox' }, 'c')
+	expect.falsy(pcall(universe_configuration.parse_input, { collision_type = 'Box' }, 'c'))
+	expect.falsy(pcall(universe_configuration.parse_input, { collision_type = 1 }, 'c'))
+end
+
 function run.avatar_overrides_keyed_by_asset_type()
 	local overrides = { face = { asset_id = 7, player_choice = true }, asset_type_99 = { asset_id = 8 } }
 
