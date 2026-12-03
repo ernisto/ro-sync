@@ -22,4 +22,13 @@ function run.should_round_trip_single_quotes()
 	expect.eq(back.list[2].k, "y':")
 end
 
+function run.should_keep_empty_tables()
+	expect.eq(type(serde.decode('yaml', yaml.encode {})), 'table')
+
+	local back = serde.decode('yaml', yaml.encode { input = {}, nested = { list = {} :: any, n = 1 } })
+	expect.eq(type(back.input), 'table')
+	expect.eq(type(back.nested.list), 'table')
+	expect.eq(back.nested.n, 1)
+end
+
 return run
