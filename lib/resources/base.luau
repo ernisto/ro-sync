@@ -72,8 +72,16 @@ end
 
 local function validate_map(input: { [string]: any }, map: field_map, label: string)
 	for field, spec in map do
-		local value, nested = input[field], spec[3]
-		opt(value, spec[2], `{label}.{field}`)
+		local value, kind, nested = input[field], spec[2], spec[3]
+		if type(kind) == 'table' then
+			local names = table.concat(kind, ', ')
+			check(
+				value == nil or table.find(kind, value) ~= nil,
+				`{label}.{field} must be one of {names} or nil, got {value}`
+			)
+			continue
+		end
+		opt(value, kind, `{label}.{field}`)
 		if value == nil or not nested then continue end
 
 		if value[1] == nil then

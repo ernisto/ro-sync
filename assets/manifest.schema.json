@@ -274,7 +274,7 @@
       "properties": {
         "name": { "type": "string" },
         "description": { "type": "string" },
-        "genre": { "type": "integer" },
+        "genre": { "enum": ["All", "Adventure", "Tutorial", "Funny", "Ninja", "FPS", "Scary", "Fantasy", "War", "Pirate", "RPG", "SciFi", "Sports", "TownAndCity", "WildWest"] },
         "promotional_text": { "type": "string" },
         "allow_private_servers": { "type": "boolean" },
         "permissions": {
@@ -298,10 +298,10 @@
         "demo_mode_enabled": { "type": "boolean" },
 
         "engine_avatar_settings": { "type": "string" },
-        "avatar_type": { "type": "integer" },
-        "animation_type": { "type": "integer" },
-        "collision_type": { "type": "integer" },
-        "joint_positioning_type": { "type": "integer" },
+        "avatar_type": { "enum": ["MorphToR6", "PlayerChoice", "MorphToR15"] },
+        "animation_type": { "enum": ["Standard", "PlayerChoice"] },
+        "collision_type": { "enum": ["InnerBox", "OuterBox"] },
+        "joint_positioning_type": { "enum": ["Standard", "ArtistIntent"] },
         "avatar_asset_overrides": {
           "description": "Asset type -> override. Unlisted Enum.AssetType ids use `asset_type_<id>`.",
           "type": "object",
