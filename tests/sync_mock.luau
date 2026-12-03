@@ -144,6 +144,7 @@ local function make_api(res: any, cloud: { [string]: any }, echo: (any, any) -> 
 	local api: any = {
 		diff = res.diff,
 		validate = res.validate,
+		FIELDS = res.FIELDS,
 		get = mock.fn(function()
 			return table.clone(cloud)
 		end),

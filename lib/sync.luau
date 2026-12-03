@@ -156,7 +156,7 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 	tbl.apply(prev.input, confirmed_state)
 
 	local confirmed_received = tbl.subtract(tbl.subtraction(confirmed_state, conflicted_changes), held)
-	tbl.apply(input, tbl.intersection(confirmed_received, input))
+	base.apply_declared(input, confirmed_received, res.FIELDS)
 
 	local dropped = api.diff(expected, confirmed_state)
 	local applied = api.diff(cloud_state, confirmed_state)

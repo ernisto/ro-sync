@@ -95,6 +95,24 @@ local function validate_map(input: { [string]: any }, map: field_map, label: str
 	end
 end
 
+-- received values land only on fields the input declares; a nested field map narrows its sub-table the same way,
+-- unmapped tables are values and land whole
+local function apply_declared(input: { [string]: any }, received: { [string]: any }, map: field_map?)
+	for field, current in input do
+		local value = received[field]
+		if value == nil then continue end
+
+		local nested = map and map[field] and map[field][3]
+		local both_maps = type(value) == 'table' and type(current) == 'table' and value[1] == nil and current[1] == nil
+		if nested and both_maps then
+			local out = table.clone(current)
+			apply_declared(out, value, nested)
+			value = out
+		end
+		input[field] = value
+	end
+end
+
 local function parse_mapped(input: any, map: field_map, label: string)
 	req(input, 'table', label)
 	validate_map(input, map, label)
@@ -251,6 +269,7 @@ return table.freeze {
 	validate_owner = validate_owner,
 	flatten_group = flatten_group,
 	validate_map = validate_map,
+	apply_declared = apply_declared,
 	parse_mapped = parse_mapped,
 
 	same = same,

@@ -141,6 +141,40 @@ function run.universe_detects_social_link_change()
 	expect.eq(api.update.calls[1][3].discord.uri, 'https://discord.gg/x')
 end
 
+function run.universe_pull_only_updates_declared_nested_fields()
+	local input = sm.make_universe_input { facebook = { title = 'fb' } }
+	local prev = sm.make_universe_lock(sm.make_universe_input { facebook = { title = 'fb' } })
+
+	local api = sm.make_universe_api { facebook = { title = 'fb2', uri = 'https://x' }, voice_chat_enabled = true }
+
+	sync.await_reconcile(api, sm.make_universe(input, prev), opts)
+	expect.eq(input.facebook.title, 'fb2')
+	expect.eq(input.facebook.uri, nil)
+	expect.eq(input.voice_chat_enabled, nil)
+end
+
+function run.configuration_pull_only_updates_declared_nested_fields()
+	local child = sm.make_configuration(
+		{ avatar_min_scales = { height = 0.9 } },
+		{ universe_id = 1, input = { avatar_min_scales = { height = 0.9 } } }
+	)
+	local api = sm.make_configuration_api(
+		universe_configuration,
+		{ avatar_min_scales = { height = 1, width = 1 }, studio_access_to_apis_allowed = true }
+	)
+
+	sync.await_reconcile(api, child, opts)
+	expect.eq(child.input.avatar_min_scales.height, 1)
+	expect.eq(child.input.avatar_min_scales.width, nil)
+	expect.eq(child.input.studio_access_to_apis_allowed, nil)
+end
+
+function run.unmapped_table_fields_are_pulled_whole()
+	local input: any = { audiences = { a = 1 }, conflicts = {} }
+	base.apply_declared(input, { audiences = { a = 1, b = 2 } }, universe_configuration.FIELDS)
+	expect.eq(input.audiences.b, 2)
+end
+
 function run.universe_records_conflict()
 	local input = sm.make_universe_input { private_server_price = 100 }
 	local prev = sm.make_universe_lock(sm.make_universe_input())
