@@ -17,7 +17,7 @@ lib = "lib/init.luau"
 bin = "cli/init.luau"
 
 [engines]
-pesde = "^0.7.4"
+pesde = "^0.7.6"
 lune = "^0.11.0"
 
 [indices]
