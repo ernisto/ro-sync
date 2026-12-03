@@ -205,7 +205,7 @@ local function resources_from_lock(lock: state.lock, owner: state.owner): state.
 	end
 	for key, config in lock.configs do
 		local input: any = table.clone(config.input)
-		input.conflicts = {}
+		input.value_hash, input.conflicts = nil, {}
 		manifest.configs[key] = input
 	end
 	if lock.universe then

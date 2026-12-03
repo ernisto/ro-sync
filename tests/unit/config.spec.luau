@@ -86,6 +86,23 @@ configs:
 	expect.eq(lock.configs.skillpoints.input.type, 'json')
 end
 
+function run.lock_stores_value_hash_and_diffs_against_it()
+	local encoded = state.encode_lock {
+		universe_id = sm.UNIVERSE_ID,
+		products = {},
+		passes = {},
+		thumbnails = {},
+		places = {},
+		configs = { motd = { universe_id = sm.UNIVERSE_ID, key = 'motd', input = { type = 'string', value = 'hi' } } },
+	}
+	expect.falsy(encoded:find("'hi'", 1, true), 'value itself stays out of the lock')
+
+	local synced = state.parse_lock(buffer.fromstring(encoded)).configs.motd.input
+	expect.truthy(synced.value_hash ~= nil)
+	expect.eq(next(config.diff(synced, { type = 'string', value = 'hi' })), nil, 'same value, same hash')
+	expect.eq(config.diff(synced, { type = 'string', value = 'bye' }).value, 'bye')
+end
+
 function run.create_adopts_existing_key_without_writing()
 	local lock
 	local calls = with_cloud({

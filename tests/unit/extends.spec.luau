@@ -2,6 +2,7 @@ local expect = require '@test/expect'
 local fs = require '@lune/fs'
 local http = require '@utils/http'
 
+local config = require '@lib/resources/config'
 local state = require '@lib/state'
 local state_fs = require '@cli/state_fs'
 
@@ -135,7 +136,8 @@ function run.extension_gets_updates_but_not_new_entries_of_owned_maps()
 	state_fs.await_load_extends(reloaded)
 	fs.removeDir(TMP)
 
-	expect.eq(shared.configs.base.input.value, 'new', 'extension gets updates of its entries')
+	local new_hash = config.encode_lock_entry({ input = { type = 'string', value = 'new' } } :: any).input.value_hash
+	expect.eq(shared.configs.base.input.value_hash, new_hash, 'extension gets updates of its entries')
 	expect.eq(shared.configs.added, nil, 'extension never gets new entries')
 	expect.eq(shared.configs.mine, nil)
 	expect.truthy(own.configs.added ~= nil, 'new entries stay in the extending state')

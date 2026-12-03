@@ -20,8 +20,9 @@ export type config_input = config_data & {
 	order: { string }?,
 	conflicts: { [string]: any },
 }
--- `order`: item names of an `as_array` config, by array index
-export type config_lock = { universe_id: number, key: string, input: config_data, order: { string }? }
+-- `order`: item names of an `as_array` config, by array index; the lock keeps `value_hash`, `value` only in memory
+export type config_lock_data = config_data & { value_hash: string? }
+export type config_lock = { universe_id: number, key: string, input: config_lock_data, order: { string }? }
 
 -- configs without `value` are created with the type's zero value
 local ZERO: { [config_type]: any } = { json = {}, string = '', number = 0, boolean = false }
@@ -73,7 +74,14 @@ local function parse_lock(entry: any, label: string, key: string)
 	end
 
 	parse_input(entry.input, `{label}.input`)
+	base.opt(entry.input.value_hash, 'string', `{label}.input.value_hash`)
 	entry.input.conflicts = nil
+end
+
+-- older locks hold `value` itself
+local function hash_of(data: { [string]: any }): string?
+	if data.value == nil then return data.value_hash end
+	return serde.hash('sha256', serde.encode('json', data.value))
 end
 
 -- index of `item` in the last synced array, matched by content when the lock has no order yet
@@ -123,7 +131,9 @@ end
 
 -- encoding
 local function encode_lock_entry(lock: config_lock): any
-	return { universe_id = lock.universe_id, input = lock.input, order = lock.order }
+	local input = lock.input
+	local data = { type = input.type, description = input.description, value_hash = hash_of(input) }
+	return { universe_id = lock.universe_id, input = data, order = lock.order }
 end
 
 -- a value_file's value stays in the file
@@ -136,7 +146,16 @@ end
 
 -- diff
 local function diff(from: { [string]: any }, to: { [string]: any }): { [string]: any }
-	return base.diff_fields(from, to, { 'type', 'description', 'value' })
+	local out = base.diff_fields(from, to, { 'type', 'description' })
+	local hash = hash_of(to)
+	if hash and hash ~= hash_of(from) then
+		if to.value ~= nil then
+			out.value = to.value
+		else
+			out.value_hash = hash
+		end
+	end
+	return out
 end
 
 -- api impl
@@ -201,7 +220,7 @@ end
 local function get(session: session, lock: config_lock): config_data
 	local entry = entries_of(session, path_of(lock.universe_id, lock.key))[lock.key]
 		or error(`config {lock.key} no longer exists in universe {lock.universe_id}`, 0)
-	return from_full_entry(entry, lock.input.value ~= nil)
+	return from_full_entry(entry, hash_of(lock.input) ~= nil)
 end
 
 local function update(session: session, lock: config_lock, patch: config_input): (config_data, string?)

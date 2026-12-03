@@ -1,4 +1,5 @@
 local codegen = require '@lib/codegen'
+local config = require '@lib/resources/config'
 local expect = require '@test/expect'
 local product = require '@lib/resources/product'
 
@@ -37,6 +38,8 @@ function run.generates_ids_and_nested_assets()
 			'\t},',
 			'\tpasses = {',
 			'\t\tvip = { pass_id = 4, data = {} },',
+			'\t},',
+			'\tconfigs = {',
 			'\t},',
 			'\tassets = {',
 			'\t\thover = Content.fromUri("rbxassetid://5"),',
@@ -111,6 +114,26 @@ function run.identity_left_in_legacy_input_stays_out_of_data()
 	local code = codegen.generate(lock)
 
 	expect.truthy(code:find('vip = { pass_id = 4, data = { name = "VIP" } }', 1, true), code)
+end
+
+function run.configs_fall_back_to_manifest_then_legacy_lock_values()
+	local locked = { universe_id = 1, key = 'speed', input = { type = 'number', value_hash = 'h' } }
+	local lock: any = {
+		universe_id = 1,
+		places = {},
+		products = {},
+		passes = {},
+		configs = {
+			speed = config.stage({ type = 'number', value = 16, conflicts = {} }, locked),
+			legacy = { universe_id = 1, input = { type = 'string', value = 'hi' } },
+			tuned = { universe_id = 1, input = { type = 'number', value_hash = 'h' } },
+		},
+	}
+	local code = codegen.generate(lock)
+
+	expect.truthy(code:find('\t\tspeed = 16,', 1, true), code)
+	expect.truthy(code:find('\t\tlegacy = "hi",', 1, true), code)
+	expect.falsy(code:find('tuned', 1, true), code)
 end
 
 return run

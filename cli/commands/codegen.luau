@@ -13,6 +13,7 @@ local state_fs = require '@cli/state_fs'
 
 local asset = require '@lib/resources/asset'
 local asset_files = require '@lib/asset_files'
+local config = require '@lib/resources/config'
 local pass = require '@lib/resources/pass'
 local place = require '@lib/resources/place'
 local product = require '@lib/resources/product'
@@ -72,6 +73,11 @@ if manifest then
 	stage_each(place, manifest.places, lock.places)
 	stage_each(product, manifest.products, lock.products)
 	stage_each(pass, manifest.passes, lock.passes)
+
+	for key, input in manifest.configs do
+		config.arrange(input, lock.configs[key])
+	end
+	stage_each(config, manifest.configs, lock.configs)
 end
 
 -- files without an uploaded asset point at local copies in Studio's content dir

@@ -190,6 +190,16 @@ local function generate(lock: state.lock, files: asset_files?): string
 		emit_resources(out, kind, resources[kind.field], next_staged_id)
 	end
 
+	-- fallback for when ConfigService cant be reached: manifest value, else a value older locks still hold
+	table.insert(out, '\tconfigs = {\n')
+	local configs = lock.configs or {}
+	for _, key in sorted_keys(configs) do
+		local entry: any = configs[key]
+		local data = if entry.stage then entry.stage.data else entry.input or {}
+		if data.value ~= nil then table.insert(out, `\t\t{key_of(key)} = {literal(data.value)},\n`) end
+	end
+	table.insert(out, '\t},\n')
+
 	table.insert(out, '\tassets = {\n')
 	emit_assets(out, asset_tree(assets), 2)
 	table.insert(out, '\t},\n}\n')
