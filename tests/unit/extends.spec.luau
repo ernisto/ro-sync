@@ -143,4 +143,24 @@ function run.extension_gets_updates_but_not_new_entries_of_owned_maps()
 	expect.truthy(reloaded.configs.base and reloaded.configs.mine and reloaded.configs.added, 'all layered back')
 end
 
+function run.fields_the_extension_lacks_stay_in_the_extending_state()
+	fs.writeDir(TMP)
+	fs.writeFile(
+		`{TMP}/shared.yml`,
+		'version: 1\nassets: { abc: { asset_id: 12, universe: 7, owner: { group: 5 } } }\n'
+	)
+	local lock = lock_with(`\{ file: {TMP}/shared.yml }`)
+
+	state_fs.await_load_extends(lock)
+	lock.thumbnails.h = { universe_id = 7, thumbnail_id = 3, input = {} } :: any
+	state_fs.save_resources(resources_of(lock), `{TMP}/cloud.yml`, `{TMP}/state.yml`)
+
+	local shared = state.parse_lock(buffer.fromstring(fs.readFile(`{TMP}/shared.yml`)))
+	local own = state.parse_lock(buffer.fromstring(fs.readFile(`{TMP}/state.yml`)))
+	fs.removeDir(TMP)
+
+	expect.eq(next(shared.thumbnails), nil, 'extension never gets fields it didnt hold')
+	expect.eq(own.thumbnails.h.thumbnail_id, 3)
+end
+
 return run

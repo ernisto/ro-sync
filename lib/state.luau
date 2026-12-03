@@ -38,6 +38,7 @@ export type lock = {
 	extends: extends?,
 	owned: { [string]: true }?, -- fields written in the extending file, set when `extends` is
 	inherited: { [string]: { [string]: true } }?, -- entries of owned maps that come from the extension
+	extended: { [string]: true }?, -- fields the extension holds, nil when it holds none (it then takes them all)
 	universe: universe.universe_lock?,
 	passes: { [string]: pass.pass_lock },
 	places: { [string]: place.place_lock },
@@ -219,6 +220,12 @@ local function merge_extended(lock: lock, raw: any)
 		end
 	end
 	lock.inherited = inherited
+
+	local extended = {}
+	for key in raw or {} do
+		if key ~= 'version' then extended[key] = true end
+	end
+	lock.extended = if next(extended) then extended else nil
 end
 
 -- encoding
@@ -241,7 +248,7 @@ local function encode_manifest(data: manifest): string
 end
 local function encode_lock_data(data: lock): { [string]: any }
 	local out: any = tbl.applied(data, { version = 1 })
-	out.owned, out.inherited = nil, nil
+	out.owned, out.inherited, out.extended = nil, nil, nil
 
 	out.products = base.encode_map(data.products, product.encode_lock_entry)
 	out.passes = base.encode_map(data.passes, pass.encode_lock_entry)
@@ -257,15 +264,15 @@ local function encode_lock(data: lock): string
 end
 
 -- (own fields, extended fields) of a lock with `extends`; owned maps share only their inherited entries,
--- so the extension gets updates of its entries but never new ones
+-- so the extension gets updates of its entries but never new ones; fields it doesnt hold stay own
 local function split_lock(data: lock): ({ [string]: any }, { [string]: any })
 	local out = encode_lock_data(data)
-	local owned, inherited = data.owned or {}, data.inherited or {}
+	local owned, inherited, extended = data.owned or {}, data.inherited or {}, data.extended
 	local own, shared = { version = 1, extends = out.extends }, { version = 1 }
 
 	for key, value in out do
 		if key == 'version' or key == 'extends' then continue end
-		if not owned[key] then
+		if not owned[key] and (not extended or extended[key]) then
 			shared[key] = value
 			continue
 		end
