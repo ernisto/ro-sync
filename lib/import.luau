@@ -179,10 +179,9 @@ local function await_import_universe(
 	universe_id: number,
 	resources: state.resources
 )
-	if resources.lock.universe then return end
-
 	local read = api.get(session, { universe_id = universe_id })
-	resources.lock.universe = { universe_id = universe_id, input = read }
+	local prev = resources.lock.universe
+	resources.lock.universe = { universe_id = universe_id, input = read, configuration = prev and prev.configuration }
 
 	local input = resources.manifest.universe
 	resources.manifest.universe = if input then state.mask_universe(read, input) else { conflicts = {} }

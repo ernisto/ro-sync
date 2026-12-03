@@ -194,12 +194,22 @@ function run.imports_universe_from_merged_read()
 	expect.truthy(resources.manifest.universe.conflicts, 'default manifest carries empty conflicts')
 end
 
-function run.skips_universe_when_lock_present()
+function run.refreshes_present_universe_lock()
 	local resources = empty_resources()
-	resources.lock.universe = { universe_id = UNIVERSE_ID, input = {} }
-	local api: any = { get = mock.never_called 'get should not run when lock exists', update = function() end }
+	local configuration: any = { universe_id = UNIVERSE_ID, input = {} }
+	resources.lock.universe = { universe_id = UNIVERSE_ID, input = { vr = true }, configuration = configuration }
+	local read = { vr = false }
+	local api: any = {
+		get = function()
+			return read
+		end,
+		update = mock.never_called 'update',
+	}
 
 	import.await_import_universe(api, nil :: any, UNIVERSE_ID, resources)
+
+	expect.eq(resources.lock.universe.input, read)
+	expect.eq(resources.lock.universe.configuration, configuration, 'configuration lock is kept')
 end
 
 return run
