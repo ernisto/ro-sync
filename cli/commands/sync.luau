@@ -33,7 +33,7 @@ for i = 2, math.huge do
 end
 local PULL, PULLS = optional_files('pull', {
 	value = 'FILE',
-	help = 'Fetch cloud before update and write its version to FILE (none: only the cache)',
+	help = 'Fetch cloud before update and pull its values into the fields FILE declares (none: only the manifest and cache)',
 })
 local PULL_NEW, PULL_NEWS = optional_files('pull-new', {
 	value = 'FILE',
@@ -207,9 +207,12 @@ sync.await_reconcile_all(resources, {
 
 sync_logger.print_summary()
 save(resources, if PULL_NEW then PULL_NEW_PATH else INPUT_PATH)
-if PULL_PATH and mode ~= 'dry' then
-	state_fs.save_manifest(state_fs.resources_from_lock(resources.lock, owner_of(universe)).manifest, PULL_PATH)
-	ctx_log.str(`Wrote cloud version to {c.green}{PULL_PATH}`)
+-- the input already got its pull from reconcile
+if PULL_PATH and PULL_PATH ~= INPUT_PATH and mode ~= 'dry' then
+	local pulled = state_fs.load_input(PULL_PATH)
+	state.pull_declared(pulled, resources.lock)
+	state_fs.save_manifest(pulled, PULL_PATH)
+	ctx_log.str(`Pulled cloud values into {c.green}{PULL_PATH}`)
 end
 
 return if sync_logger.summary.errors == 0 then process.exit(0) else process.exit(1)

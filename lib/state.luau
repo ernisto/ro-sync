@@ -8,10 +8,12 @@ local config = require '@lib/resources/config'
 local icon = require '@lib/resources/icon'
 local pass = require '@lib/resources/pass'
 local place = require '@lib/resources/place'
+local place_configuration = require '@lib/resources/place_configuration'
 local product = require '@lib/resources/product'
 local rekey = require '@lib/rekey'
 local thumbnail = require '@lib/resources/thumbnail'
 local universe = require '@lib/resources/universe'
+local universe_configuration = require '@lib/resources/universe_configuration'
 
 -- types
 export type owner = base.owner
@@ -298,6 +300,33 @@ local function split_lock(data: lock): ({ [string]: any }, { [string]: any })
 end
 
 -- resources
+local function pull_entry(input: any, entry: any, fields: base.field_map?, configuration_fields: base.field_map?)
+	if not entry then return end
+	base.apply_declared(input, entry.input, fields)
+
+	local configuration = input.configuration and entry.configuration
+	if configuration then base.apply_declared(input.configuration, configuration.input, configuration_fields) end
+end
+
+-- cloud values land only on fields `manifest` declares, as reconcile does on the input
+local function pull_declared(manifest: manifest, lock: lock)
+	for key, input in manifest.products do
+		pull_entry(input, lock.products[key])
+	end
+	for key, input in manifest.passes do
+		pull_entry(input, lock.passes[key])
+	end
+	for key, input in manifest.configs do
+		pull_entry(input, lock.configs[key])
+	end
+	for key, input in manifest.places do
+		pull_entry(input, lock.places[key], place.FIELDS, place_configuration.FIELDS)
+	end
+	if manifest.universe then
+		pull_entry(manifest.universe, lock.universe, universe.FIELDS, universe_configuration.FIELDS)
+	end
+end
+
 local function build_resources(inputs: manifest, locks: lock): resources
 	rekey.orphans(inputs.products, locks.products, product.diff)
 	rekey.orphans(inputs.places, locks.places, place.diff)
@@ -363,6 +392,7 @@ return table.freeze {
 	split_lock = split_lock,
 	merge_extended = merge_extended,
 	build_resources = build_resources,
+	pull_declared = pull_declared,
 
 	diff_thumbnail = thumbnail.diff,
 	diff_icon = icon.diff,

@@ -1,6 +1,7 @@
 local expect = require '@test/expect'
 local mock = require '@test/mock'
 local sm = require '@test/sync_mock'
+local state = require '@lib/state'
 local sync = require '@lib/sync'
 
 local base = require '@lib/resources/base'
@@ -167,6 +168,38 @@ function run.configuration_pull_only_updates_declared_nested_fields()
 	expect.eq(child.input.avatar_min_scales.height, 1)
 	expect.eq(child.input.avatar_min_scales.width, nil)
 	expect.eq(child.input.studio_access_to_apis_allowed, nil)
+end
+
+function run.pull_declared_skips_undeclared_fields_and_resources()
+	local manifest: any = state.create_input { group = 1 }
+	manifest.passes.vip = { name = 'VIP', price = 100, icon = 'crown.png', conflicts = {} }
+	manifest.places.start = {
+		display_name = 'Game',
+		file = 'start.rbxl',
+		configuration = { allow_copying = false },
+		conflicts = {},
+	}
+
+	local lock: any = state.create_state(1)
+	lock.passes.vip = { pass_id = 2, input = { name = 'VIP', price = 200, is_for_sale = false } }
+	lock.passes.other = { pass_id = 3, input = { name = 'Other', price = 1 } }
+	lock.places.start = {
+		place_id = 4,
+		input = { display_name = 'Game 2', server_size = 50 },
+		configuration = { input = { allow_copying = true, social_slot_type = 'Automatic' } },
+	}
+
+	state.pull_declared(manifest, lock)
+
+	expect.eq(manifest.passes.vip.price, 200)
+	expect.eq(manifest.passes.vip.is_for_sale, nil, 'no new fields')
+	expect.eq(manifest.passes.vip.icon, 'crown.png', 'local-only fields stay')
+	expect.eq(manifest.passes.other, nil, 'no new resources')
+	expect.eq(manifest.places.start.display_name, 'Game 2')
+	expect.eq(manifest.places.start.server_size, nil)
+	expect.eq(manifest.places.start.file, 'start.rbxl')
+	expect.eq(manifest.places.start.configuration.allow_copying, true)
+	expect.eq(manifest.places.start.configuration.social_slot_type, nil, 'no new configuration fields')
 end
 
 function run.unmapped_table_fields_are_pulled_whole()
