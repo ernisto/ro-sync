@@ -26,6 +26,7 @@ export type place_input = {
 	configuration: place_configuration.place_configuration_input?,
 
 	conflicts: { [string]: any },
+	addons: { [string]: any }?,
 }
 export type place_lock = {
 	universe_id: number,
@@ -50,6 +51,7 @@ local function parse_input(p: any, label: string)
 
 	if p.configuration ~= nil then place_configuration.parse_input(p.configuration, `{label}.configuration`) end
 
+	base.opt(p.addons, 'table', `{label}.addons`)
 	base.opt(p.conflicts, 'table', `{label}.conflicts`)
 	p.conflicts = p.conflicts or {}
 end
@@ -74,6 +76,7 @@ local function encode_input(place: place_input): place_input
 		tbl.subtraction(place, {
 			asset_file = true,
 			conflicts = next(place.conflicts) == nil or nil,
+			addons = place.addons and next(place.addons) == nil or nil,
 		}),
 		{ configuration = place.configuration and place_configuration.encode_input(place.configuration) }
 	)
