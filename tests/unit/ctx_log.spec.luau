@@ -24,4 +24,24 @@ function run.should_not_prompt_concurrently()
 	expect.truthy(result.stdout:find 'serial', result.stdout)
 end
 
+function run.should_hold_other_output_while_a_thread_prompts()
+	local result = process.exec('lune', { 'run', 'tests/unit/assets/ctx_log_prompt_hold.luau' })
+	local lines = {}
+	for line in result.stdout:gsub('\27%[[%d;]*%a', ''):gmatch '[^\n]+' do
+		table.insert(lines, line:match '^%s*(.-)%s*$' :: string)
+	end
+
+	expect.eq(result.ok, true, result.stderr)
+	expect.eq(table.concat(lines, ','), 'a 1,PROMPT,a 2,a 3,b 1,done')
+end
+
+function run.should_keep_depth_when_ctx_log_loads_in_the_logging_thread()
+	local result = process.exec('lune', { 'run', 'tests/unit/assets/ctx_log_bundled_depth.luau' })
+	local stripped = result.stdout:gsub('\27%[[%d;]*%a', '')
+
+	expect.eq(result.ok, true, result.stderr)
+	expect.truthy(stripped:find('\n    │   b\n', 1, true), stripped)
+	expect.truthy(stripped:find('\n    ╰── done', 1, true), stripped)
+end
+
 return run

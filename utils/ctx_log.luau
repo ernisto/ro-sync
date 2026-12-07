@@ -28,6 +28,8 @@ end
 -- vars
 local thread_ctx: { [thread]: ctx } = setmetatable({} :: any, { __mode = 'k' })
 local prev_ctx: ctx = { thread = coroutine.running(), depth = 0, pending_gap = false, gapped = false }
+-- registered too: bundled builds inline requires, so this load thread is the one that logs and spawns
+thread_ctx[prev_ctx.thread] = prev_ctx
 type ctx = { thread: thread, depth: number, pending_gap: boolean, gapped: boolean, lines: { string }? }
 
 -- functions
@@ -42,10 +44,16 @@ local function ensure_ctx(): ctx
 	return ctx
 end
 
+-- a spawned thread that prompts goes live and owns the terminal until it ends; output of others waits in `held`
+local holder: ctx? = nil
+local held: { string } = {}
+
 -- spawned threads buffer their lines until they finish, so concurrent output stays grouped
 local function write(ctx: ctx, line: string)
 	if ctx.lines then
 		table.insert(ctx.lines, line)
+	elseif holder and holder ~= ctx then
+		table.insert(held, line)
 	else
 		print(line)
 	end
@@ -108,8 +116,7 @@ local function push_err(msg: string, backtrace: string?)
 end
 
 local function throw(msg: string)
-	local backtrace = debug.traceback():sub(2)
-	push_err(msg, backtrace)
+	push_err(msg, debug.traceback('', 2))
 	return process.exit(1)
 end
 
@@ -117,6 +124,8 @@ local function clear_line()
 	local ctx = ensure_ctx()
 	if ctx.lines then
 		table.remove(ctx.lines)
+	elseif holder and holder ~= ctx then
+		table.remove(held)
 	else
 		stdio.write '\27[1A\r\27[2K'
 	end
@@ -127,20 +136,26 @@ local prompting = false
 local prompt_queue: { thread } = {}
 local terminal = { prompt = stdio.prompt :: (...any) -> any } -- swappable in tests, stdio is readonly
 
+local function wake_prompter()
+	local waiter = table.remove(prompt_queue, 1)
+	if waiter then task.spawn(waiter) end
+end
+
 local function prompt(kind: any, raw_message: any, default_or_options: any): any
-	if prompting then
+	local ctx = ensure_ctx()
+	while prompting or (holder and holder ~= ctx) do
 		table.insert(prompt_queue, coroutine.running())
-		coroutine.yield() -- resumed owning the prompt
+		coroutine.yield()
 	end
 	prompting = true
 
-	-- a spawned thread's buffered lines are the prompt's context, show them before asking
-	local ctx = ensure_ctx()
+	-- a spawned thread's buffered lines are the prompt's context: show them, then stay live until it ends
 	if ctx.lines then
 		for _, line in ctx.lines do
 			print(line)
 		end
-		table.clear(ctx.lines)
+		ctx.lines = nil
+		holder = ctx
 	end
 
 	-- lune prepends a 2-char marker to the message and each option, so drop 2 chars to keep the tree aligned
@@ -158,9 +173,8 @@ local function prompt(kind: any, raw_message: any, default_or_options: any): any
 	local ok, result = pcall(terminal.prompt, kind, message, options)
 	if ok and type(raw_message) == 'string' then stdio.write '\27[1A\r\27[2K' end
 
-	local waiter = table.remove(prompt_queue, 1)
-	prompting = waiter ~= nil
-	if waiter then task.spawn(waiter) end
+	prompting = false
+	if not holder then wake_prompter() end
 
 	if not ok then error(result, 0) end
 	return result
@@ -187,10 +201,23 @@ local function spawn<A...>(fun: (A...) -> ...any, ...: A...): () -> ()
 	local done, waiters: { thread } = false, {}
 
 	local thread = coroutine.create(function(...)
-		local lines = ensure_ctx().lines :: { string }
+		local ctx = ensure_ctx()
 		try_result(fun, ...)
 
-		for _, line in lines do
+		-- scopes left open (a caught error skipped their pop) still close, so the block doesnt dangle
+		while ctx.depth > parent.depth do
+			pop_ctx(`{c.dim}ended`)
+		end
+
+		if holder == ctx then
+			holder = nil
+			for _, line in held do
+				print(line)
+			end
+			table.clear(held)
+			wake_prompter()
+		end
+		for _, line in ctx.lines or {} :: { string } do
 			write(parent, line)
 		end
 		done = true
