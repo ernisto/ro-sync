@@ -1,4 +1,5 @@
 local cli = require '@utils/cli'
+local ctx_log = require '@utils/ctx_log'
 local env = require '@utils/env'
 
 local GLOBAL = 'Global Options'
@@ -13,6 +14,13 @@ local api_key = cli.str('api-key', {
 	group = GLOBAL,
 	help = 'Open Cloud API key (default: $API_KEY)',
 }) or env.is_set 'API_KEY' and env.secret.string 'API_KEY' or nil
+
+-- nobody answers under --yes: a prompt no caller defaulted fails loudly instead of hanging
+if auto_accept then
+	ctx_log.terminal.prompt = function(_, message)
+		error(`--yes cant answer prompt: {message}`, 0)
+	end
+end
 
 -- `--flag` alone or `--flag FILE`: presence and its files
 local function optional_files(name: string, opts: any): (boolean, { string })

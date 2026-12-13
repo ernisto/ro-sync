@@ -95,7 +95,7 @@ local user_session = auth_guidance.authenticate_user() :: any
 local universe_id = if state_ok
 	then state_result.universe_id
 	elseif not user_session then ctx_log.throw 'you are not logged as user to import/create a universe'
-	elseif INTERACTIVE then prompt.prompt_subject(user_session).universe.universe_id
+	elseif INTERACTIVE and not args.AUTO_ACCEPT then prompt.prompt_subject(user_session).universe.universe_id
 	else ctx_log.throw 'universe expected'
 
 local api_session, key_info = auth_guidance.authenticate_key(API_KEY, API_KEY ~= nil, universe_id)

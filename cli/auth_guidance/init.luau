@@ -186,7 +186,7 @@ local function print_status(key_info: cloud.api_key_introspection?, api_key: str
 end
 
 local function prompt_api_key(): string?
-	if not INTERACTIVE then
+	if AUTO_ACCEPT or not INTERACTIVE then
 		ctx_log.print_error 'No usable API Key'
 		return nil
 	end
@@ -196,7 +196,7 @@ local function prompt_api_key(): string?
 end
 
 local function confirm_save_api_key(): boolean
-	if not INTERACTIVE then return false end
+	if AUTO_ACCEPT or not INTERACTIVE then return false end
 	return ctx_log.prompt('confirm', `Save this API Key to {c.green}.env{c.reset}?`)
 end
 

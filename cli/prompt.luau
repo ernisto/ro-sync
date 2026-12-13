@@ -87,6 +87,7 @@ local function prompt_subject(session: cloud.session): subject
 end
 
 local function confirm_reimport(inputs_path: string): boolean
+	if AUTO_ACCEPT then return true end
 	if not INTERACTIVE then return false end
 
 	local msg = `Enable {c.green}--scan-cloud{c.reset}? {c.dim}The whole\

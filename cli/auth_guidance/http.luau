@@ -1,3 +1,4 @@
+local args = require '@cli/args'
 local cloud = require '@pkg/ro_cloud'
 local ctx_log = require '@utils/ctx_log'
 local http = require '@utils/http'
@@ -33,9 +34,11 @@ local function grant_scopes(endpoint: any, session: cloud.session, path: any)
 		local label = `{scope}{if target then ` ({target})` else ''}`
 		if warned ~= label then
 			ctx_log.warn(`API Key missing scope {c.bold}{label}`)
-			ctx_log.str(`Grant it at {c.green}{CREDENTIALS_URL}{c.reset}, then continue`)
+			ctx_log.str(`Grant it at {c.green}{CREDENTIALS_URL}`)
 			warned = label
 		end
+		-- nobody can answer under --yes/CI: the request fails with the warning above as context
+		if args.AUTO_ACCEPT or not args.INTERACTIVE then return end
 		if not ctx_log.prompt('confirm', 'Granted?') then return end
 
 		local ok, next_scope, next_target = pcall(missing_scope, endpoint, session, path)
