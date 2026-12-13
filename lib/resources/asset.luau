@@ -62,7 +62,7 @@ local function await_operation(session: session, operation: any): number
 	local delay = 1
 	for attempt = 1, MAX_POLLS do
 		if operation.done then
-			local response = operation.response or error(`upload failed: {serde.encode('json', operation.error)}`)
+			local response = operation.response or error(`upload failed: {serde.encode('json', operation.error)}`, 0)
 			return tonumber(response.assetId) or error 'upload returned no asset id'
 		end
 		if attempt == MAX_POLLS then break end

@@ -185,7 +185,9 @@ local function try_result(fun: any, ...): ...any
 	local ctx = ensure_ctx()
 	local depth = ctx.depth
 	local result: any = table.pack(xpcall(fun, function(err)
-		push_err(tostring(err), debug.traceback('', 2))
+		-- `error(msg, 0)` failures (api errors) are expected: message only; positioned ones are bugs: keep the trace
+		local msg = tostring(err)
+		push_err(msg, if msg:match '^[^\n]-:%d+:' then debug.traceback('', 2) else nil)
 	end, ...))
 	if not result[1] then
 		while ctx.depth > depth do

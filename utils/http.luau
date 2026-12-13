@@ -50,7 +50,7 @@ local function request<T>(method: string, path: string, fn: () -> result<T>): T
 		local response = fn()
 
 		ctx_log.clear_line()
-		log_http_result(method, path, response.ok, response.code, response.message)
+		log_http_result(method, path, response.ok, response.code) -- the raised error carries the message
 
 		if response.ok then
 			ctx_log.clear_line()

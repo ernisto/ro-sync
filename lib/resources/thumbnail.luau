@@ -82,7 +82,7 @@ local function get(session: session, thumbnail: thumbnail_lock): thumbnail_data
 			return { image_file = { assetid = item.imageId, hash = hash } }
 		end
 	end
-	error(`thumbnail {thumbnail.thumbnail_id} not found in cloud`)
+	error(`thumbnail {thumbnail.thumbnail_id} not found in cloud`, 0)
 end
 
 local function update(session: session, thumbnail: thumbnail_lock, patch: thumbnail_input): thumbnail_data
