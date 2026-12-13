@@ -218,7 +218,8 @@ end
 
 local function await_sync_assets(resources: state.resources, opts: sync_opts)
 	local input = resources.manifest.assets
-	if not input or opts.mode ~= 'push' then return end
+	if not input or opts.mode == 'receive' then return end
+	if opts.mode == 'dry' then return asset.preview(input, resources.lock.assets or {}) end
 
 	local origin = { universe = resources.lock.universe_id, owner = resources.manifest.owner }
 	resources.lock.assets = asset.create(opts.session, origin, input, resources.lock.assets or {})

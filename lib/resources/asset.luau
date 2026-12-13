@@ -118,6 +118,19 @@ local function create(session: session, origin: origin, input: assets_input, loc
 	return out
 end
 
+-- lists files a push would upload
+local function preview(input: assets_input, lock: assets_lock)
+	local entries = asset_files.collect(input.files)
+	local pending = 0
+	for _, entry in entries do
+		if lock[entry.hash] then continue end
+
+		sync_logger.pending_creation(entry.path)
+		pending += 1
+	end
+	if pending == 0 then sync_logger.noop(`{#entries} assets`) end
+end
+
 -- stage
 local function is_animation(entry: entry): boolean
 	local ext = asset_files.extension(entry.path)
@@ -164,6 +177,7 @@ return table.freeze {
 	parse_lock = parse_lock,
 
 	stage = stage,
+	preview = preview,
 
 	create = create,
 	get = base.unsupported 'assets cant be read back from open cloud, the lock is their source',

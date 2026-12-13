@@ -83,6 +83,10 @@ local function log_creation_result(success: boolean)
 		summary.errors += 1
 	end
 end
+local function log_pending_creation(key: string)
+	ctx_log.str(`{c.green}+ Would create: {c.bold}{key}`)
+	summary.noops += 1
+end
 local function log_update_result(success: boolean, sending: set, conflicts: set)
 	local conflicts_amount = tbl.count(conflicts)
 	local sending_amount = tbl.count(sending)
@@ -145,6 +149,7 @@ return table.freeze {
 	update_result = log_update_result,
 	preview_result = log_preview_result,
 	creation_result = log_creation_result,
+	pending_creation = log_pending_creation,
 
 	-- diffs
 	print_local_changes = print_local_changes,
