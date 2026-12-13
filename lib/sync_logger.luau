@@ -88,7 +88,10 @@ local function log_update_result(success: boolean, sending: set, conflicts: set)
 	local sending_amount = tbl.count(sending)
 
 	ctx_log.pop_ctx(
-		if conflicts_amount > 0 and conflicts_amount >= sending_amount
+		if not success and sending_amount == 0
+			then `{c.red}Failed to fetch`
+			elseif
+				conflicts_amount > 0 and conflicts_amount >= sending_amount
 			then `{c.yellow}Aborted due all conflicted`
 			elseif sending_amount == 0 then `{c.green}Successfully rebased`
 			elseif not success then `{c.red}Failed to push changes`
