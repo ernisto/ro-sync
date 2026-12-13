@@ -83,7 +83,7 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 		local ok, created_lock = ctx_log.try(create or error 'resource has no create', opts.session, opts, input, key)
 		if ok then sync_logger.print_pushed_changes(api.diff({}, created_lock.input)) end
 
-		sync_logger.creation_result(ok)
+		sync_logger.creation_result(ok, key)
 		return if ok then created_lock else nil :: any -- failure already logged by try
 	end
 
@@ -103,7 +103,7 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 	if not opts.ignore_cloud and get then
 		ok, cloud_state = ctx_log.try(get, opts.session, prev)
 		if not ok then
-			sync_logger.update_result(false, {}, {}) -- nothing was sent: reads as a failed fetch
+			sync_logger.update_result(false, {}, {}, key) -- nothing was sent: reads as a failed fetch
 			return prev :: any
 		end
 		cloud_state = base.with_lock_hashes(prev.input, cloud_state)
@@ -165,7 +165,7 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 
 	-- a failed push confirms nothing, listing every field as dropped is noise
 	if not push_err then sync_logger.print_pushed_changes(applied, conflicts, dropped) end
-	sync_logger.update_result(push_err == nil, free_sending, conflicts)
+	sync_logger.update_result(push_err == nil, free_sending, conflicts, key)
 
 	return prev :: any
 end

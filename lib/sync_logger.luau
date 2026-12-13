@@ -3,7 +3,8 @@ local tbl = require '@utils/tbl'
 
 local c = ctx_log.colors
 
-local summary = { creates = 0, updates = 0, noops = 0, errors = 0, conflicts = 0, importeds = 0 }
+local summary =
+	{ creates = 0, updates = 0, noops = 0, errors = 0, conflicts = 0, importeds = 0, failed = {} :: { string } }
 type set<T = any> = { [string]: T }
 
 -- helpers
@@ -75,19 +76,20 @@ local function log_update(key, prev, diffs)
 	print_local_changes(prev, diffs)
 end
 
-local function log_creation_result(success: boolean)
+local function log_creation_result(success: boolean, key: string)
 	ctx_log.pop_ctx(if not success then `{c.red}Failed to publish` else `{c.green}Created`)
 	if success then
 		summary.creates += 1
 	else
 		summary.errors += 1
+		table.insert(summary.failed, `create {key}`)
 	end
 end
 local function log_pending_creation(key: string)
 	ctx_log.str(`{c.green}+ Would create: {c.bold}{key}`)
 	summary.noops += 1
 end
-local function log_update_result(success: boolean, sending: set, conflicts: set)
+local function log_update_result(success: boolean, sending: set, conflicts: set, key: string)
 	local conflicts_amount = tbl.count(conflicts)
 	local sending_amount = tbl.count(sending)
 
@@ -109,6 +111,7 @@ local function log_update_result(success: boolean, sending: set, conflicts: set)
 		summary.updates += 1
 	else
 		summary.errors += 1
+		table.insert(summary.failed, `update {key}`)
 	end
 end
 
@@ -132,6 +135,11 @@ local function print_summary()
 
 	local overall = if summary.errors > 0 then `{c.red}Finished with errors` else `{c.green}Succeeded`
 	ctx_log.pop_ctx(`{overall}{c.reset}: {table.concat(parts, `{c.reset}, `)}`)
+
+	-- failures scroll by between dozens of skips: repeat them last so a run cant look clean
+	for _, failed in summary.failed do
+		ctx_log.str(`{c.red}✗ Failed to {failed}`)
+	end
 end
 
 -- module

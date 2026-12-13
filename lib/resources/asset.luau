@@ -111,7 +111,7 @@ local function create(session: session, origin: origin, input: assets_input, loc
 			out[entry.hash] = { asset_id = id, universe = origin.universe, owner = origin.owner }
 			uploaded += 1
 		end
-		sync_logger.creation_result(ok)
+		sync_logger.creation_result(ok, entry.path)
 	end
 
 	if uploaded == 0 then sync_logger.noop(`{#entries} assets`) end
