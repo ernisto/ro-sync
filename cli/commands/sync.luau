@@ -2,6 +2,7 @@ local args = require '@cli/args'
 local cli = require '@utils/cli'
 local cloud = require '@pkg/ro_cloud'
 local ctx_log = require '@utils/ctx_log'
+local fs = require '@lune/fs'
 local http = require '@utils/http'
 local process = require '@lune/process'
 local c = ctx_log.colors
@@ -161,6 +162,9 @@ end
 if not state_ok then
 	ctx_log.gap()
 	resources = state_from_cloud(input_ok and input_result or nil)
+elseif not input_ok and fs.isFile(INPUT_PATH) then
+	-- a manifest that fails to parse is the user's to fix, regenerating or saving over it would lose it
+	ctx_log.throw(`Couldnt read {INPUT_PATH}, {reason(input_result)}`)
 elseif not input_ok then
 	ctx_log.warn(`Couldnt read input, {reason(input_result)}`)
 	resources = input_from_state(state_result, universe)

@@ -107,11 +107,10 @@ local function confirm_import_universe(): boolean
 	return option == 1
 end
 
+-- rewrites the manifest from the lock: never implied by --yes
 local function confirm_regen_input(input_path: string, state_path: string): boolean
-	if AUTO_ACCEPT then return true end
-
-	if not INTERACTIVE then
-		ctx_log.warn(`Running on CI, skipping input regeneration`)
+	if AUTO_ACCEPT or not INTERACTIVE then
+		ctx_log.warn(`Skipping {input_path} regeneration, it needs an interactive confirm`)
 		return false
 	end
 
