@@ -1,3 +1,4 @@
+local cloud = require '@pkg/ro_cloud'
 local expect = require '@test/expect'
 local fs = require '@lune/fs'
 local mock = require '@test/mock'
@@ -124,8 +125,8 @@ function run.create_with_icon_writes_assetid_and_hash_to_lock()
 	api.create = function(session, ctx, data)
 		local raw =
 			{ universeId = sm.UNIVERSE_ID, productId = sm.PRODUCT_ID, iconImageAssetId = sm.ICON_ID, name = 'Pack' }
-		return mock.with_http(function()
-			return raw
+		return mock.with_http(function(endpoint)
+			return if endpoint == cloud.product.list then { developerProducts = {} } else raw
 		end, function()
 			return product.create(session, ctx, data)
 		end)

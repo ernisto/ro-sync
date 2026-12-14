@@ -103,14 +103,6 @@ local function update(session: session, pass: pass_path, patch: pass_input): pas
 	return confirmed
 end
 
-local function create(session: session, game: universe_path, data: pass_input): pass_lock
-	local universe = { universe_id = game.universe_id }
-	local result =
-		from_api_result(http.call(cloud.pass.create, session, universe, to_api_params(data)), game.universe_id)
-
-	return to_pass_lock(result, data)
-end
-
 -- cloud state for the lock input: identity lives on the lock itself
 local function get(session: session, pass: pass_path): pass_data
 	local read = from_api_result(http.call(cloud.pass.get, session, pass, nil), pass.universe_id)
@@ -128,6 +120,23 @@ local function list(session: session, universe: universe_path): { pass_read }
 		table.insert(reads, from_api_result(raw, universe.universe_id))
 	end
 	return reads
+end
+
+-- names are unique per universe (create 400s on a taken one): a pass whose lock got lost is adopted and updated
+local function create(session: session, game: universe_path, data: pass_input): pass_lock
+	for _, read in list(session, game) do
+		if read.name ~= data.name then continue end
+
+		local path = { universe_id = read.universe_id, pass_id = read.pass_id }
+		local confirmed = update(session, path, data)
+		return to_pass_lock(tbl.applied(read, tbl.subtraction(confirmed, { icon_file = true })), data)
+	end
+
+	local universe = { universe_id = game.universe_id }
+	local result =
+		from_api_result(http.call(cloud.pass.create, session, universe, to_api_params(data)), game.universe_id)
+
+	return to_pass_lock(result, data)
 end
 
 -- module

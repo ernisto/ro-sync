@@ -1,3 +1,4 @@
+local cloud = require '@pkg/ro_cloud'
 local expect = require '@test/expect'
 local mock = require '@test/mock'
 local product = require '@lib/resources/product'
@@ -21,9 +22,11 @@ local function raw_product(overrides: { [string]: any }?): any
 	return raw
 end
 
-local function create_with(raw: any, input: any): any
-	return mock.with_http(function()
-		return raw
+local function create_with(raw: any, input: any, listed: { any }?): any
+	return mock.with_http(function(endpoint)
+		if endpoint == cloud.product.list then return { developerProducts = listed or {} } end
+		if endpoint == cloud.product.create then return raw end
+		return nil
 	end, function()
 		return product.create(nil :: any, { universe_id = sm.UNIVERSE_ID }, input)
 	end)
@@ -41,6 +44,20 @@ function run.create_splits_identity_out_of_input()
 	expect.eq(lock.input.name, 'Pack')
 	expect.eq(lock.input.price, 100)
 	expect.eq(lock.input.regional_pricing, true)
+end
+
+function run.create_adopts_product_with_same_name()
+	local listed = raw_product { productId = sm.PRODUCT_ID + 1, iconImageAssetId = sm.ICON_ID }
+	local lock = create_with(
+		raw_product(),
+		{ name = 'Pack', price = 50, icon_file = icon(HASH), conflicts = {} },
+		{ listed }
+	)
+
+	expect.eq(lock.product_id, sm.PRODUCT_ID + 1)
+	expect.eq(lock.input.price, 50)
+	expect.eq(lock.input.icon_file.assetid, sm.ICON_ID)
+	expect.eq(lock.input.icon_file.hash, HASH)
 end
 
 function run.create_icon_keeps_cloud_assetid_and_local_hash()

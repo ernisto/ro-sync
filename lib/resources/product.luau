@@ -162,13 +162,6 @@ local function update(session: session, product: product_path, patch: product_in
 	return confirmed
 end
 
-local function create(session: session, game: universe_path, data: product_input): product_lock
-	local params: any = to_api_params(data)
-	local result = from_api_result(http.call(cloud.product.create, session, { universe_id = game.universe_id }, params))
-
-	return to_product_lock(result, data)
-end
-
 -- cloud state for the lock input: identity lives on the lock itself
 local function get(session: session, product: product_path): product_data
 	local read = from_api_result(http.call(cloud.product.get, session, product, nil))
@@ -186,6 +179,23 @@ local function list(session: session, universe: universe_path): { product_read }
 		table.insert(reads, from_api_result(raw))
 	end
 	return reads
+end
+
+-- names are unique per universe (create 400s on a taken one): a product whose lock got lost is adopted and updated
+local function create(session: session, game: universe_path, data: product_input): product_lock
+	for _, read in list(session, game) do
+		if read.name ~= data.name then continue end
+
+		local path = { universe_id = read.universe_id, product_id = read.product_id }
+		local confirmed = update(session, path, data)
+		-- icon: the read keeps its asset id, to_product_lock takes the hash from data
+		return to_product_lock(tbl.applied(read, tbl.subtraction(confirmed, { icon_file = true })), data)
+	end
+
+	local params: any = to_api_params(data)
+	local result = from_api_result(http.call(cloud.product.create, session, { universe_id = game.universe_id }, params))
+
+	return to_product_lock(result, data)
 end
 
 -- module
