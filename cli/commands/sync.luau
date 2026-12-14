@@ -115,7 +115,8 @@ local function save(res: state.resources, manifest_path: string)
 end
 
 local universe = http.call(cloud.universe.get, session, { universe_id = universe_id }, nil)
-ctx_log.str(`Target universe {c.green}{universe.displayName}{c.reset} {c.dim}({universe_id})`)
+ctx_log.str(`Target universe {c.green}{universe.displayName} {c.dim}({universe_id})`)
+ctx_log.gap()
 
 -- ensure resources
 local resources
