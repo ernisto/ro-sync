@@ -219,9 +219,16 @@ local function spawn<A...>(fun: (A...) -> ...any, ...: A...): () -> ()
 			table.clear(held)
 			wake_prompter()
 		end
-		for _, line in ctx.lines or {} :: { string } do
+		local lines = ctx.lines or {} :: { string }
+		-- the parent's pending gap goes before the first child output, as its own next line would
+		if parent.pending_gap and #lines > 0 then
+			parent.pending_gap = false
+			write(parent, '    ' .. string.rep('│   ', parent.depth))
+		end
+		for _, line in lines do
 			write(parent, line)
 		end
+		if #lines > 0 then parent.gapped = false end
 		done = true
 		for _, waiter in waiters do
 			task.spawn(waiter)

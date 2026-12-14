@@ -18,6 +18,14 @@ function run.should_flush_spawned_logs_grouped_after_join()
 	expect.truthy(result.stdout:find 'boom', 'spawned error is logged')
 end
 
+function run.should_keep_parent_gap_before_spawned_output()
+	local result = process.exec('lune', { 'run', 'tests/unit/assets/ctx_log_spawn_gap.luau' })
+	local out = result.stdout:gsub('\27%[[%d;]*m', '')
+
+	expect.eq(result.ok, true, result.stderr)
+	expect.truthy(out:find 'head\n%s*\n%s*child', `gap missing: {out}`)
+end
+
 function run.should_not_prompt_concurrently()
 	local result = process.exec('lune', { 'run', 'tests/unit/assets/ctx_log_prompt.luau' })
 	expect.eq(result.ok, true, result.stderr)
