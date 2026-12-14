@@ -298,7 +298,7 @@
         "is_for_sale": { "type": "boolean" },
         "is_archived": { "type": "boolean" },
         "is_friends_only": { "type": "boolean" },
-        "audiences": { "type": "array", "items": { "type": "integer" } },
+        "audiences": { "type": "array", "items": { "enum": ["Editors", "PlayTesters", "Friends", "Public"] } },
         "demo_mode_enabled": { "type": "boolean" },
 
         "engine_avatar_settings": { "type": "string" },

@@ -33,6 +33,8 @@ local ASSET_TYPE_NAMES: { [number]: string } = {}
 for name, id in ASSET_TYPES do
 	ASSET_TYPE_NAMES[id] = name
 end
+-- develop api Audience enum (0 is 'Invalid'): manifest names <-> ids
+local AUDIENCES = { 'Editors', 'PlayTesters', 'Friends', 'Public' }
 local PERMISSIONS: base.field_map = {
 	third_party_teleport_allowed = { 'IsThirdPartyTeleportAllowed', 'boolean' },
 	third_party_asset_allowed = { 'IsThirdPartyAssetAllowed', 'boolean' },
@@ -138,15 +140,44 @@ local function validate_overrides(map: { [string]: any }?, label: string)
 	end
 end
 
+local function audiences_of(ids: { number }?): { string }?
+	if not ids then return nil end
+
+	local out = {}
+	for _, id in ids do
+		table.insert(out, AUDIENCES[id] or error(`unknown audience id {id}`))
+	end
+	return out
+end
+
+local function audience_ids(names: { string }): { number }
+	local out = {}
+	for _, name in names do
+		table.insert(out, table.find(AUDIENCES, name) or error(`unknown audience '{name}'`))
+	end
+	return out
+end
+
 -- validation
 local function parse_input(c: any, label: string)
 	base.parse_mapped(c, FIELDS, label)
 	validate_overrides(c.avatar_asset_overrides, `{label}.avatar_asset_overrides`)
+
+	for i, name in c.audiences or {} do
+		base.check(
+			table.find(AUDIENCES, name) ~= nil,
+			`{label}.audiences[{i}] must be one of {table.concat(AUDIENCES, ', ')}, got {name}`
+		)
+	end
 end
 
 local function parse_lock(entry: any, label: string)
 	base.req(entry, 'table', label)
 	base.req(entry.universe_id, 'number', `{label}.universe_id`)
+
+	-- locks written before audiences were named hold the raw ids
+	local audiences = entry.input.audiences
+	if audiences and type(audiences[1]) == 'number' then entry.input.audiences = audiences_of(audiences) end
 
 	parse_input(entry.input, `{label}.input`)
 	entry.input.conflicts = nil
@@ -168,6 +199,7 @@ local function from_api(data: any): { [string]: any }
 		out.studio_access_to_apis_allowed = data.isStudioAccessToApisAllowed
 	end
 	out.avatar_asset_overrides = overrides_from_api(out.avatar_asset_overrides)
+	out.audiences = audiences_of(out.audiences)
 	return out
 end
 
@@ -176,6 +208,7 @@ local function to_api(patch: { [string]: any }): any
 	if patch.avatar_asset_overrides then
 		out.universeAvatarAssetOverrides = overrides_to_api(patch.avatar_asset_overrides)
 	end
+	if patch.audiences then out.audiences = audience_ids(patch.audiences) end
 	return out
 end
 
