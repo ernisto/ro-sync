@@ -231,11 +231,13 @@ end
 
 local function save_manifest(manifest: state.manifest, manifest_path: string)
 	local new_yml = state.encode_manifest(manifest)
-	local current_yml = if fs.isFile(manifest_path)
-		then yaml.encode(serde.decode('yaml', fs.readFile(manifest_path)))
-		else nil
+	local current = if fs.isFile(manifest_path) then fs.readFile(manifest_path) else nil
+	local current_yml = current and yaml.encode(serde.decode('yaml', current))
+	if new_yml == current_yml then return end
 
-	if new_yml ~= current_yml then fs.writeFile(manifest_path, MANIFEST_HEADER .. new_yml) end
+	-- keep the schema line the user pinned (e.g. a dev branch schema)
+	local header = current and current:match '^# yaml%-language%-server:[^\n]*\n'
+	fs.writeFile(manifest_path, if header then `{header}\n{new_yml}` else MANIFEST_HEADER .. new_yml)
 end
 
 local function save_resources(
