@@ -141,7 +141,6 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 
 	-- push
 	local free_sending = if pushing then tbl.subtraction(sending_changes, conflicts) else {}
-	local held = tbl.subtraction(sending_changes, free_sending)
 	local expected = tbl.applied(cloud_state, free_sending)
 
 	local confirmed_state, push_err = cloud_state, nil
@@ -150,6 +149,8 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 		local pushed, updated, err = ctx_log.try(api.update, opts.session, prev, free_sending)
 		confirmed_state, push_err = if pushed then updated else {}, if pushed then err else 'update raised'
 	end
+	-- a failed push keeps every local change pending, the cloud values must not land over them
+	local held = if push_err then sending_changes else tbl.subtraction(sending_changes, free_sending)
 
 	confirmed_state = tbl.applied(cloud_state, confirmed_state)
 	tbl.apply(prev.input, confirmed_state)

@@ -108,6 +108,20 @@ function run.receive_keeps_local_changes_pending()
 	expect.eq(prev.input.name, 'Cloud Name', 'lock follows cloud')
 end
 
+function run.failed_push_keeps_local_changes()
+	local prev = make_lock(make_input())
+	local new_input = make_input { price = 300 }
+	local api = sm.make_product_api { name = 'Cloud Name' }
+	api.update = function()
+		error('400 rejected', 0)
+	end
+
+	sync.await_reconcile(api, make_product(new_input, prev), opts)
+
+	expect.eq(new_input.price, 300, 'rejected change stays in the manifest')
+	expect.eq(new_input.name, 'Cloud Name', 'cloud change still received')
+end
+
 function run.dry_changes_neither_input_nor_lock()
 	local prev = make_lock(make_input())
 	local new_input = make_input { name = 'Local Name', price = 300 }
