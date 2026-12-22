@@ -46,6 +46,43 @@ function run.reorder_and_delete_use_exact_ids()
 	end)
 end
 
+-- runs a sync of thumbnails 7 and `id`, answers the deleted ids
+local function prune(mode: any, id: number, manage: boolean): { string }
+	local deleted = {}
+	local function respond(endpoint: any, path: any): any
+		if endpoint.method == 'DELETE' then table.insert(deleted, path.thumbnail_id) end
+		return if endpoint.method == 'GET' then MEDIA else nil
+	end
+	mock.with_http(respond, function()
+		local function lock(thumbnail_id: number, hash: string): any
+			return { universe_id = 1, thumbnail_id = thumbnail_id, input = { image_file = { hash = hash } } }
+		end
+		local manifest: any, state_lock: any = state.create_input { group = 1 }, state.create_state(1)
+		state_lock.thumbnails = { [HASH_A] = lock(id, HASH_A), [HASH_B] = lock(7, HASH_B) }
+		manifest.thumbnails = if manage
+			then {
+				{ file = 'a.png', image_file = file(HASH_A), conflicts = {} },
+				{ file = 'b.png', image_file = file(HASH_B), conflicts = {} },
+			}
+			else nil
+
+		local resources = state.build_resources(manifest, state_lock)
+		sync.await_reconcile_all(
+			resources,
+			{ session = nil :: any, mode = mode, ignore_cloud = true, prune = true } :: any
+		)
+		return nil
+	end)
+	return deleted
+end
+
+function run.prune_deletes_only_unlisted()
+	expect.eq(table.concat(prune('push', ROUNDED, true), ','), '8')
+	expect.eq(#prune('dry', ROUNDED, true), 0)
+	expect.eq(#prune('push', ROUNDED, false), 0, 'unmanaged thumbnails')
+	expect.eq(#prune('push', 99, true), 0, 'a stale lock prunes nothing')
+end
+
 function run.manifest_round_trips_thumbnails()
 	local manifest = state.parse_manifest(buffer.fromstring [[
 version: 1

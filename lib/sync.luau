@@ -25,6 +25,7 @@ export type sync_opts = {
 	snapshot: state.lock?, -- lock before any cloud import; defaults to the current lock
 	ignore_cloud: boolean?,
 	resolve_to: side?, -- side that wins conflicts; none records them
+	prune: boolean?, -- delete live thumbnails the manifest doesnt list
 	mode: sync_mode,
 }
 
@@ -40,6 +41,7 @@ export type sync_ctx = {
 	universe_id: number,
 	ignore_cloud: boolean?,
 	resolve_to: side?, -- side that wins conflicts; none records them
+	prune: boolean?, -- delete live thumbnails the manifest doesnt list
 	mode: sync_mode,
 }
 
@@ -226,6 +228,27 @@ local function await_try_reconcile_thumbnails(session: base.session, resources: 
 	end
 end
 
+local function await_prune_thumbnails(resources: state.resources, ctx: sync_ctx)
+	if not resources.manifest.thumbnails then
+		return ctx_log.warn 'nothing to prune, the manifest doesnt manage thumbnails'
+	end
+
+	local ids = {}
+	for _, resource in resources.thumbnails do
+		if not resource.lock then return ctx_log.warn(`not pruning thumbnails, {resource.key} isnt uploaded`) end
+		table.insert(ids, resource.lock.thumbnail_id)
+	end
+
+	for _, id in thumbnail.list_unlisted(ctx.session, ctx.universe_id, ids) do
+		if ctx.mode ~= 'push' then
+			ctx_log.str(`would delete unlisted thumbnail {id}`)
+		elseif ctx_log.try(thumbnail.delete_live, ctx.session, ctx.universe_id, id) then
+			ctx_log.str(`deleted unlisted thumbnail {id}`)
+		else
+			sync_logger.summary.errors += 1
+		end
+	end
+end
 local function await_sync_assets(resources: state.resources, opts: sync_opts)
 	local input = resources.manifest.assets
 	if not input or opts.mode == 'receive' then return end
@@ -270,6 +293,9 @@ local function await_reconcile_all(resources: state.resources, opts: sync_opts)
 		end
 		for _, resource in resources.thumbnails do
 			await_try_reconcile(thumbnail, resource, ctx)
+		end
+		if ctx.prune and not ctx_log.try(await_prune_thumbnails, resources, ctx) then
+			sync_logger.summary.errors += 1
 		end
 	end)
 	for _, resource in resources.products do

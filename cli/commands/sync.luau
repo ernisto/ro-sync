@@ -27,6 +27,10 @@ local MODE = 'Mode Options'
 local MANIFESTS = {}
 local PUSH = cli.bool('push', { group = MODE, help = 'Update cloud with the manifests' })
 local DRY = cli.bool('dry', { group = MODE, help = "Don't push or write any file" })
+local PRUNE = cli.bool('prune', {
+	group = MODE,
+	help = 'Delete cloud thumbnails the manifest doesnt list, also ones ro-sync didnt upload (--dry to preview)',
+})
 for i = 2, math.huge do
 	local file = cli.str(i)
 	if not file then break end
@@ -53,6 +57,7 @@ if RESOLVE_TO and RESOLVE_TO ~= 'cloud' and RESOLVE_TO ~= 'local' then
 end
 local resolve_to: sync.side? = RESOLVE_TO :: any
 
+if PRUNE and not PUSH and not DRY then cli.fail '--prune needs --push or --dry' end
 if PUSH and DRY then cli.fail '--push and --dry exclude each other' end
 
 local mode: sync.sync_mode = if PUSH then 'push' elseif DRY then 'dry' else 'receive'
@@ -208,6 +213,7 @@ ctx_log.gap()
 sync.await_reconcile_all(resources, {
 	ignore_cloud = not PULL,
 	resolve_to = resolve_to,
+	prune = PRUNE,
 	mode = mode,
 	session = session,
 	snapshot = snapshot,

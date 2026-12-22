@@ -29,7 +29,7 @@
       "additionalProperties": { "$ref": "#/definitions/pass" }
     },
     "thumbnails": {
-      "description": "Ordered list of universe thumbnail images. When set, images removed from the list are deleted from Roblox (only ones uploaded by ro-sync). Omit to leave thumbnails unmanaged.",
+      "description": "Ordered list of universe thumbnail images. When set, images removed from the list are deleted from Roblox (only ones uploaded by ro-sync, `--prune` deletes every other one too). Omit to leave thumbnails unmanaged.",
       "type": "array",
       "items": { "$ref": "#/definitions/thumbnail" }
     },

@@ -79,7 +79,7 @@ local function live_ids(session: session, universe_id: number): { string }
 
 	local ids = {}
 	for _, item in media.data :: { any } do
-		if item.id then
+		if item.id and item.assetType ~= 'YouTubeVideo' then
 			table.insert(ids, if type(item.id) == 'string' then item.id else string.format('%.0f', item.id))
 		end
 	end
@@ -138,6 +138,27 @@ local function delete(session: session, thumbnail: thumbnail_lock)
 	return http.call(cloud.universe_media.delete_thumbnail, session, path, nil)
 end
 
+-- live thumbnails not in `ids`; raises when one of `ids` isnt live, so a stale lock never condemns the others
+local function list_unlisted(session: session, universe_id: number, ids: { number }): { string }
+	local live = live_ids(session, universe_id)
+
+	local listed = {}
+	for _, id in ids do
+		listed[exact_id(live, id)] = true
+	end
+
+	local unlisted = {}
+	for _, id in live do
+		if not listed[id] then table.insert(unlisted, id) end
+	end
+	return unlisted
+end
+
+local function delete_live(session: session, universe_id: number, id: string)
+	local path = { universe_id = universe_id, thumbnail_id = id :: any }
+	return http.call(cloud.universe_media.delete_thumbnail, session, path, nil)
+end
+
 local function create(session: session, game: { universe_id: number }, input: thumbnail_input): thumbnail_lock
 	local file = input.image_file or error 'thumbnail has no image file'
 	local id = upload(session, game.universe_id, file)
@@ -167,5 +188,7 @@ return table.freeze {
 	update = update,
 	delete = delete,
 	reorder = reorder,
+	list_unlisted = list_unlisted,
+	delete_live = delete_live,
 	list = base.unsupported 'thumbnails cant be listed through open cloud, the lock is their source',
 }
