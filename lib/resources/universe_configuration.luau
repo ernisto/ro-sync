@@ -3,6 +3,7 @@ local http = require '@utils/http'
 local tbl = require '@utils/tbl'
 
 local base = require './base'
+local engine_avatar_settings = require './engine_avatar_settings'
 
 -- defs
 export type universe_configuration_input = { [string]: any, conflicts: { [string]: any } }
@@ -81,7 +82,7 @@ local FIELDS: base.field_map = {
 	demo_mode_enabled = { 'demoModeEnabled', 'boolean' },
 
 	-- avatar
-	engine_avatar_settings = { 'engineAvatarSettings', 'string' },
+	engine_avatar_settings = { 'engineAvatarSettings', 'table', engine_avatar_settings.FIELDS },
 	avatar_type = { 'universeAvatarType', { 'MorphToR6', 'PlayerChoice', 'MorphToR15' } },
 	animation_type = { 'universeAnimationType', { 'Standard', 'PlayerChoice' } },
 	collision_type = { 'universeCollisionType', { 'InnerBox', 'OuterBox' } },
@@ -108,6 +109,8 @@ local function overrides_from_api(list: { any }?): { [string]: any }?
 
 	local out = {}
 	for _, o in list do
+		if o.assetID == 0 and o.isPlayerChoice then continue end -- not overridden
+
 		out[ASSET_TYPE_NAMES[o.assetTypeID] or `asset_type_{o.assetTypeID}`] =
 			{ asset_id = o.assetID, player_choice = o.isPlayerChoice }
 	end
@@ -115,7 +118,10 @@ local function overrides_from_api(list: { any }?): { [string]: any }?
 end
 
 local function overrides_to_api(map: { [string]: any }): { any }
-	local out = {}
+	local out: { any } = {}
+	for name, id in ASSET_TYPES do
+		if not map[name] then table.insert(out, { assetID = 0, assetTypeID = id, isPlayerChoice = true }) end
+	end
 	for name, o in map do
 		table.insert(
 			out,
@@ -123,6 +129,11 @@ local function overrides_to_api(map: { [string]: any }): { any }
 		)
 	end
 	return out
+end
+
+-- as the cloud reads back: entries that override nothing are gone, player_choice is explicit
+local function normal_overrides(map: { [string]: any }?): { [string]: any }?
+	return map and overrides_from_api(overrides_to_api(map))
 end
 
 local function validate_overrides(map: { [string]: any }?, label: string)
@@ -162,6 +173,7 @@ end
 local function parse_input(c: any, label: string)
 	base.parse_mapped(c, FIELDS, label)
 	validate_overrides(c.avatar_asset_overrides, `{label}.avatar_asset_overrides`)
+	engine_avatar_settings.validate(c.engine_avatar_settings, `{label}.engine_avatar_settings`)
 
 	for i, name in c.audiences or {} do
 		base.check(
@@ -179,13 +191,20 @@ local function parse_lock(entry: any, label: string)
 	local audiences = entry.input.audiences
 	if audiences and type(audiences[1]) == 'number' then entry.input.audiences = audiences_of(audiences) end
 
+	-- locks written before engine settings were typed hold the raw json
+	local engine = entry.input.engine_avatar_settings
+	if type(engine) == 'string' then entry.input.engine_avatar_settings = engine_avatar_settings.decode(engine) end
+
 	parse_input(entry.input, `{label}.input`)
 	entry.input.conflicts = nil
 end
 
 -- diff
 local function diff(from: { [string]: any }, to: { [string]: any }): { [string]: any }
-	return base.diff_map(from, to, FIELDS)
+	local out = base.diff_map(from, to, FIELDS)
+	local prev, new = normal_overrides(from.avatar_asset_overrides), normal_overrides(to.avatar_asset_overrides)
+	if base.same(prev, new) then out.avatar_asset_overrides = nil end
+	return out
 end
 
 -- api impl
@@ -194,38 +213,62 @@ type universe_path = { universe_id: number }
 
 local function from_api(data: any): { [string]: any }
 	local out = base.from_api(FIELDS, data)
-	-- GET exposes studio access as `isStudioAccessToApisAllowed`; the PATCH echo uses `studioAccessToApisAllowed`
-	if data.isStudioAccessToApisAllowed ~= nil then
-		out.studio_access_to_apis_allowed = data.isStudioAccessToApisAllowed
-	end
+	out.engine_avatar_settings = engine_avatar_settings.decode(data.engineAvatarSettings)
 	out.avatar_asset_overrides = overrides_from_api(out.avatar_asset_overrides)
 	out.audiences = audiences_of(out.audiences)
 	return out
 end
 
-local function to_api(patch: { [string]: any }): any
+local function to_api(patch: { [string]: any }, engine_json: string?): any
 	local out = base.to_api(FIELDS, patch)
 	if patch.avatar_asset_overrides then
 		out.universeAvatarAssetOverrides = overrides_to_api(patch.avatar_asset_overrides)
+	end
+	if patch.engine_avatar_settings then
+		out.engineAvatarSettings = engine_avatar_settings.encode(patch.engine_avatar_settings, engine_json)
 	end
 	if patch.audiences then out.audiences = audience_ids(patch.audiences) end
 	return out
 end
 
-local function get(session: session, game: universe_path): { [string]: any }
-	local path = { universe_id = game.universe_id }
-	return from_api(http.call(cloud.universe_configuration.get, session, path, nil))
+-- GET (v1) lacks scales, asset overrides, engine settings, permissions and description, and v2 has no GET:
+-- an empty PATCH changes nothing and answers with every field
+local function read(session: session, path: universe_path): any
+	return http.call(cloud.universe_configuration.update, session, path, {})
 end
 
--- avatar/permission/description fields are write-only (never echoed): a 2xx confirms the patch for those
+local function get(session: session, game: universe_path): { [string]: any }
+	return from_api(read(session, { universe_id = game.universe_id }))
+end
+
+local function has_nested(patch: { [string]: any }): boolean
+	for field in patch do
+		if FIELDS[field] and FIELDS[field][3] then return true end
+	end
+	return false
+end
+
 local function update(
 	session: session,
 	game: universe_path,
 	patch: universe_configuration_input
 ): ({ [string]: any }, string?)
 	local path = { universe_id = game.universe_id }
-	local res = http.call(cloud.universe_configuration.update, session, path, to_api(patch))
-	return tbl.applied(tbl.subtraction(patch, { conflicts = true }), from_api(res))
+	local changes: { [string]: any } = tbl.subtraction(patch :: any, { conflicts = true })
+
+	-- sub-tables are replaced whole, what the patch leaves out comes from the cloud
+	local engine_json: string? = nil
+	if has_nested(changes) then
+		local current = read(session, path)
+		engine_json = current.engineAvatarSettings
+
+		local engine = changes.engine_avatar_settings -- `encode` merges it over the raw json
+		changes = tbl.intersection(base.merge_map(from_api(current), changes, FIELDS), changes)
+		changes.engine_avatar_settings = engine
+	end
+
+	local res = http.call(cloud.universe_configuration.update, session, path, to_api(changes, engine_json))
+	return tbl.applied(changes, from_api(res))
 end
 
 -- module

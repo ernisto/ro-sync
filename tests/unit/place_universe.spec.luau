@@ -1,5 +1,6 @@
 local expect = require '@test/expect'
 local mock = require '@test/mock'
+local serde = require '@lune/serde'
 local sm = require '@test/sync_mock'
 local state = require '@lib/state'
 local sync = require '@lib/sync'
@@ -362,13 +363,123 @@ function run.avatar_overrides_keyed_by_asset_type()
 	end))
 end
 
-function run.universe_configuration_reads_studio_access_from_get()
-	local read = mock.with_http(function()
-		return { isStudioAccessToApisAllowed = true }
-	end, function()
-		return universe_configuration.get(nil :: any, { universe_id = sm.UNIVERSE_ID })
+-- cloud holding `state`, answering like the v2 PATCH: applies the body, echoes everything
+local function with_cloud_configuration(state: { [string]: any }, body: () -> ()): { any }
+	local sent = {}
+	mock.with_http(function(_, _, patch)
+		table.insert(sent, patch)
+		for key, value in patch do
+			state[key] = value
+		end
+		return table.clone(state)
+	end, function(): any
+		body()
+		return nil
 	end)
+	return sent
+end
+
+local ENGINE_JSON = [[{ "version": 3, "Future": { "A": 1 }, "AvatarAbilityRules": { "EnableClimbing": false,
+	"CharacterControllerMode": 1, "HighFidelityMotionEnabled": false, "NewSetting": 7 },
+	"AvatarBodyRules": { "AvatarType": 99, "HeadOverride": 123456789012345, "CustomHeightScale": [ 0.8999999761581421, 1 ] },
+	"AvatarCollisionRules": { "CollisionMode": 1, "HitboxSize": [ 2, 5.5, 1 ] } }]]
+
+function run.universe_configuration_pulls_every_avatar_field()
+	local read: any
+	local sent = with_cloud_configuration({
+		engineAvatarSettings = ENGINE_JSON,
+		studioAccessToApisAllowed = true,
+		universeAvatarMinScales = { height = 0.9, bodyType = 0 },
+		universeAvatarAssetOverrides = {
+			{ assetID = 0, assetTypeID = 17, isPlayerChoice = true },
+			{ assetID = 7, assetTypeID = 18, isPlayerChoice = false },
+		},
+	}, function()
+		read = universe_configuration.get(nil :: any, { universe_id = sm.UNIVERSE_ID })
+	end)
+
+	expect.eq(next(sent[1]), nil, 'reading must not change anything')
 	expect.eq(read.studio_access_to_apis_allowed, true)
+	expect.eq(read.avatar_min_scales.height, 0.9)
+	expect.eq(read.avatar_asset_overrides.head, nil, 'player choice is no override')
+	expect.eq(read.avatar_asset_overrides.face.asset_id, 7)
+
+	local engine = read.engine_avatar_settings
+	expect.eq(engine.ability_rules.character_controller_mode, 'LuaCharacterController')
+	expect.eq(engine.ability_rules.high_fidelity_motion_enabled, false)
+	expect.eq(engine.collision_rules.hitbox_size[2], 5.5)
+	expect.eq(engine.body_rules.custom_height_scale[1], 0.9)
+	expect.eq(engine.body_rules.head_override, 123456789012345)
+	expect.eq(engine.body_rules.avatar_type, nil, 'unknown enum value')
+	universe_configuration.parse_lock({ universe_id = 1, input = read }, 'lock')
+end
+
+function run.engine_avatar_settings_push_keeps_the_rest_of_the_cloud()
+	local cloud: any = { engineAvatarSettings = ENGINE_JSON }
+	local resource = sm.make_configuration({
+		engine_avatar_settings = {
+			ability_rules = { enable_climbing = true, high_fidelity_motion_enabled = false },
+			collision_rules = { collision_mode = 'Legacy' },
+		},
+	}, nil, { universe_id = sm.UNIVERSE_ID })
+
+	with_cloud_configuration(cloud, function()
+		sync.await_reconcile(universe_configuration, resource, opts)
+	end)
+
+	local json = serde.decode('json', cloud.engineAvatarSettings)
+	expect.eq(json.AvatarAbilityRules.EnableClimbing, true)
+	expect.eq(json.AvatarCollisionRules.CollisionMode, 2)
+	expect.eq(json.version, 3)
+	expect.eq(json.Future.A, 1)
+	expect.eq(json.AvatarAbilityRules.NewSetting, 7)
+	expect.eq(json.AvatarBodyRules.AvatarType, 99)
+	expect.eq(json.AvatarBodyRules.HeadOverride, 123456789012345)
+	expect.falsy(next(resource.input.conflicts))
+end
+
+function run.partial_nested_fields_settle_after_a_pull()
+	local cloud: any = {
+		engineAvatarSettings = ENGINE_JSON,
+		universeAvatarMinScales = { height = 0.9, width = 0.7 },
+		universeAvatarAssetOverrides = { { assetID = 0, assetTypeID = 17, isPlayerChoice = true } },
+	}
+	local resource = sm.make_configuration({
+		avatar_min_scales = { height = 0.9 },
+		avatar_asset_overrides = { head = { asset_id = 0, player_choice = true } },
+		engine_avatar_settings = { ability_rules = { enable_climbing = false } },
+	}, nil, { universe_id = sm.UNIVERSE_ID })
+
+	local sent = with_cloud_configuration(cloud, function()
+		sync.await_reconcile(universe_configuration, resource, opts)
+	end)
+	for _, patch in sent do
+		expect.eq(next(patch), nil, 'nothing differs, nothing to push')
+	end
+end
+
+function run.partial_scales_push_keeps_the_other_scales()
+	local cloud: any = { universeAvatarMinScales = { height = 0.9, width = 0.7 } }
+	with_cloud_configuration(cloud, function()
+		local patch: any = { avatar_min_scales = { height = 1 }, conflicts = {} }
+		universe_configuration.update(nil :: any, { universe_id = sm.UNIVERSE_ID }, patch)
+	end)
+	expect.eq(cloud.universeAvatarMinScales.height, 1)
+	expect.eq(cloud.universeAvatarMinScales.width, 0.7)
+end
+
+function run.engine_avatar_settings_validates_and_migrates()
+	local function parse(settings: any)
+		return pcall(universe_configuration.parse_input, { engine_avatar_settings = settings }, 'c')
+	end
+	expect.truthy(parse { collision_rules = { hitbox_size = { 2, 5, 1 } } })
+	expect.falsy(parse { collision_rules = { hitbox_size = { 2, 5 } } })
+	expect.falsy(parse { collision_rules = { collision_mode = 'Box' } })
+	expect.falsy(parse { ability_rules = { enable_climbing = 1 } })
+
+	local lock: any = { universe_id = 1, input = { engine_avatar_settings = ENGINE_JSON } }
+	universe_configuration.parse_lock(lock, 'lock')
+	expect.eq(lock.input.engine_avatar_settings.ability_rules.enable_climbing, false)
 end
 
 -- cloud reads a place file as `{ assetid, version }`

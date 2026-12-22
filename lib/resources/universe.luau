@@ -124,6 +124,12 @@ type universe_path = { universe_id: number }
 
 local function update(session: session, game: universe_path, patch: universe_input): (universe_data, string?)
 	local path = { universe_id = game.universe_id }
+
+	-- a link is replaced whole, its unchanged half comes from the cloud
+	if next(tbl.intersection(patch, SOCIAL_FIELDS)) ~= nil then
+		local current = base.from_api(FIELDS, http.call(cloud.universe.get, session, path, nil))
+		patch = tbl.intersection(base.merge_map(current, patch, FIELDS), patch)
+	end
 	return base.from_api(FIELDS, http.call(cloud.universe.update, session, path, base.to_api(FIELDS, patch)))
 end
 

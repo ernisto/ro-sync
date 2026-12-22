@@ -95,6 +95,10 @@ local function validate_map(input: { [string]: any }, map: field_map, label: str
 	end
 end
 
+local function both_maps(a: any, b: any): boolean
+	return type(a) == 'table' and type(b) == 'table' and a[1] == nil and b[1] == nil
+end
+
 -- received values land only on fields the input declares; a nested field map narrows its sub-table the same way,
 -- unmapped tables are values and land whole
 local function apply_declared(input: { [string]: any }, received: { [string]: any }, map: field_map?)
@@ -103,8 +107,7 @@ local function apply_declared(input: { [string]: any }, received: { [string]: an
 		if value == nil then continue end
 
 		local nested = map and map[field] and map[field][3]
-		local both_maps = type(value) == 'table' and type(current) == 'table' and value[1] == nil and current[1] == nil
-		if nested and both_maps then
+		if nested and both_maps(value, current) then
 			local out = table.clone(current)
 			apply_declared(out, value, nested)
 			value = out
@@ -140,10 +143,28 @@ local function diff_fields(from: { [string]: any }, to: { [string]: any }, field
 	return out
 end
 
+-- a nested field map diffs to its changed fields only, so a partial sub-table never differs by what it leaves out
 local function diff_map(from: { [string]: any }, to: { [string]: any }, map: field_map): { [string]: any }
 	local out = {}
-	for field in map do
-		if to[field] ~= nil and not same(from[field], to[field]) then out[field] = to[field] end
+	for field, spec in map do
+		local prev, new = from[field], to[field]
+		if spec[3] and both_maps(prev, new) then
+			local changes = diff_map(prev, new, spec[3])
+			if next(changes) ~= nil then out[field] = changes end
+		elseif new ~= nil and not same(prev, new) then
+			out[field] = new
+		end
+	end
+	return out
+end
+
+-- `changes` over `state`, going into the sub-tables `diff_map` narrows
+local function merge_map(state: { [string]: any }, changes: { [string]: any }, map: field_map?): { [string]: any }
+	local out = table.clone(state)
+	for field, value in changes do
+		local spec = map and map[field]
+		local nested = spec and spec[3]
+		out[field] = if nested and both_maps(state[field], value) then merge_map(state[field], value, nested) else value
 	end
 	return out
 end
@@ -274,6 +295,7 @@ return table.freeze {
 	same = same,
 	diff_fields = diff_fields,
 	diff_map = diff_map,
+	merge_map = merge_map,
 	diff_file = diff_file,
 	with_lock_hashes = with_lock_hashes,
 	mask = mask,

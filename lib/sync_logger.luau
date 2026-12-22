@@ -20,10 +20,21 @@ local function fmt_val(value: any): string
 		else `{c.bold}{serde.encode('json', value)}`
 end
 
+-- the part of a table a nested diff touched, whole when they share nothing
+local function touched(old: any, new: any): any
+	if type(old) ~= 'table' or type(new) ~= 'table' or new[1] ~= nil then return old end
+
+	local out = {}
+	for key, value in new do
+		out[key] = touched(old[key], value)
+	end
+	return if next(out) == nil then old else out
+end
+
 local function print_diff(prev: set, diffs: set, conflicts: set?, dropped: set?)
 	for key, new in diffs do
 		local old = prev[key]
-		if old then ctx_log.str(`{c.dim}{c.red}- {key}: {fmt_val(old)}`) end
+		if old then ctx_log.str(`{c.dim}{c.red}- {key}: {fmt_val(touched(old, new))}`) end
 
 		ctx_log.str(
 			if conflicts and conflicts[key] ~= nil

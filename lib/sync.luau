@@ -141,7 +141,7 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 
 	-- push
 	local free_sending = if pushing then tbl.subtraction(sending_changes, conflicts) else {}
-	local expected = tbl.applied(cloud_state, free_sending)
+	local expected = base.merge_map(cloud_state, free_sending, res.FIELDS)
 
 	local confirmed_state, push_err = cloud_state, nil
 	if next(free_sending) then
