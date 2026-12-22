@@ -69,20 +69,35 @@ type session = base.session
 local function upload(session: session, universe_id: number, file: input_file): number
 	local result =
 		http.call(cloud.universe_media.upload_thumbnail, session, { universe_id = universe_id }, file.content)
-	return result.targetId
+	return tonumber(result.targetId) :: number
+end
+
+-- exact ids of the live thumbnails, in order. `id` (not `imageId`) is what uploading answers and what the other
+-- endpoints take. The lock keeps it as a number, which rounds past 2^53, so ids are compared rounded
+local function live_ids(session: session, universe_id: number): { string }
+	local media = http.call(cloud.universe_media.list_thumbnails, session, { universe_id = universe_id }, nil)
+
+	local ids = {}
+	for _, item in media.data :: { any } do
+		if item.id then
+			table.insert(ids, if type(item.id) == 'string' then item.id else string.format('%.0f', item.id))
+		end
+	end
+	return ids
+end
+
+local function exact_id(live: { string }, thumbnail_id: number): string
+	for _, id in live do
+		if tonumber(id) == thumbnail_id then return id end
+	end
+	error(`thumbnail {string.format('%.0f', thumbnail_id)} not found in cloud`, 0)
 end
 
 local function get(session: session, thumbnail: thumbnail_lock): thumbnail_data
-	local path = { universe_id = thumbnail.universe_id }
-	local result = http.call(cloud.universe_media.list_thumbnails, session, path, nil)
+	exact_id(live_ids(session, thumbnail.universe_id), thumbnail.thumbnail_id)
 
-	for _, item in result.data do
-		local hash = thumbnail.input.image_file and thumbnail.input.image_file.hash
-		if item.imageId == thumbnail.thumbnail_id then
-			return { image_file = { assetid = item.imageId, hash = hash } }
-		end
-	end
-	error(`thumbnail {thumbnail.thumbnail_id} not found in cloud`, 0)
+	local file = thumbnail.input.image_file
+	return { image_file = { assetid = thumbnail.thumbnail_id, hash = file and file.hash } }
 end
 
 local function update(session: session, thumbnail: thumbnail_lock, patch: thumbnail_input): thumbnail_data
@@ -94,27 +109,32 @@ local function update(session: session, thumbnail: thumbnail_lock, patch: thumbn
 end
 
 local function reorder(session: session, universe_id: number, ids: { number }): boolean
-	local path = { universe_id = universe_id }
-	local media = http.call(cloud.universe_media.list_thumbnails, session, path, nil)
+	local live = live_ids(session, universe_id)
 
-	local wanted = {}
+	local exact, wanted = {}, {}
 	for _, id in ids do
-		wanted[id] = true
+		local live_id = exact_id(live, id)
+		table.insert(exact, live_id)
+		wanted[live_id] = true
 	end
 
 	local current = {}
-	for _, item in media.data do
-		if item.imageId and wanted[item.imageId] then table.insert(current, item.imageId) end
+	for _, id in live do
+		if wanted[id] then table.insert(current, id) end
 	end
-	if table.concat(current, ',') == table.concat(ids, ',') then return false end
+	local order = table.concat(exact, ',')
+	if table.concat(current, ',') == order then return false end
 
-	http.call(cloud.universe_media.set_thumbnail_order, session, path, { thumbnailIds = ids })
+	-- written by hand: encoding the ids as numbers would round them
+	local path, body = { universe_id = universe_id }, `\{"thumbnailIds":[{order}]}`
+	http.call(cloud.universe_media.set_thumbnail_order, session, path, body :: any)
 	ctx_log.str 'reordered thumbnails'
 	return true
 end
 
 local function delete(session: session, thumbnail: thumbnail_lock)
-	local path = { universe_id = thumbnail.universe_id, thumbnail_id = thumbnail.thumbnail_id }
+	local id = exact_id(live_ids(session, thumbnail.universe_id), thumbnail.thumbnail_id)
+	local path = { universe_id = thumbnail.universe_id, thumbnail_id = id :: any }
 	return http.call(cloud.universe_media.delete_thumbnail, session, path, nil)
 end
 

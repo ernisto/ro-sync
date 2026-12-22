@@ -67,9 +67,26 @@ local function request<T>(method: string, path: string, fn: () -> result<T>): T
 	error('exhausted rate-limit retries', 0)
 end
 
+-- integers a double would round (some ids go past 2^53) decode as strings, exact
+local function quote_big_integers(json: string): string
+	local quoted = string.gsub(
+		json,
+		'([:%[,]%s*)(%d+)%f[^%d%.eE]',
+		(
+				function(before: string, digits: string): string
+					if #digits < 16 or string.format('%.0f', tonumber(digits) :: number) == digits then
+						return before .. digits
+					end
+					return `{before}"{digits}"`
+				end
+			) :: any
+	)
+	return quoted
+end
+
 local function decode(body: string): any
 	if body == '' then return nil end
-	local ok, value = pcall(serde.decode, 'json' :: 'json', body)
+	local ok, value = pcall(serde.decode, 'json' :: 'json', quote_big_integers(body))
 	return if ok then value else body
 end
 
@@ -116,6 +133,7 @@ end
 
 local module = {}
 module.request = request
+module.decode = decode
 
 function module.call<P, Q, B, R>(endpoint: cloud.endpoint<P, Q, B, R, any>, session: cloud.session, path: P, body: B, query: Q?): R
 	local function build()
