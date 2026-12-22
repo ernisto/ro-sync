@@ -33,6 +33,10 @@ local USED_SCOPES = {
 	'asset:write',
 	'universe-datastores.objects:read',
 	'universe-datastores.objects:update',
+	'universe.notification-string:read',
+	'universe.notification-string:write',
+	'universe.matchmaking-configuration:read',
+	'universe.matchmaking-configuration:write',
 }
 
 -- granted on the owner (user/group), not on universes

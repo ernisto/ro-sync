@@ -208,6 +208,11 @@ local function resources_from_lock(lock: state.lock, owner: state.owner): state.
 		input.value_hash, input.conflicts = nil, {}
 		manifest.configs[key] = input
 	end
+	for key, notification in lock.notifications do
+		manifest.notifications[key] = tbl.applied(notification.input :: any, { conflicts = {} })
+	end
+	if lock.leaderboards then manifest.leaderboards = configuration_of(lock.leaderboards) end
+	if lock.matchmaking then manifest.matchmaking = configuration_of(lock.matchmaking) end
 	if lock.universe then
 		local input: any = table.clone(lock.universe.input)
 		input.conflicts = {}
@@ -267,6 +272,15 @@ local function save_resources(
 	end
 	for _, config in resources.configs do
 		if config.lock then resources.lock.configs[config.key] = config.lock end
+	end
+	for _, notification in resources.notifications do
+		if notification.lock then resources.lock.notifications[notification.key] = notification.lock end
+	end
+	if resources.leaderboards then
+		if resources.leaderboards.lock then resources.lock.leaderboards = resources.leaderboards.lock end
+	end
+	if resources.matchmaking then
+		if resources.matchmaking.lock then resources.lock.matchmaking = resources.matchmaking.lock end
 	end
 
 	await_save_lock(resources.lock, lock_path, session)

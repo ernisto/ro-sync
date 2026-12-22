@@ -23,18 +23,20 @@ local function sorted_keys(t: { [string]: any }): { string }
 end
 
 -- resources (not assets): each entry is `{ <id_field>, data }`, one exported type per kind
-type kind = { field: string, type_name: string, id_field: string }
-local function kind(field: string, type_name: string, id_field: string): kind
-	return table.freeze { field = field, type_name = type_name, id_field = id_field }
+type kind = { field: string, type_name: string, id_field: string, id_type: string }
+local function kind(field: string, type_name: string, id_field: string, id_type: string?): kind
+	return table.freeze { field = field, type_name = type_name, id_field = id_field, id_type = id_type or 'number' }
 end
 local KINDS: { kind } = table.freeze {
 	kind('places', 'place', 'place_id'),
 	kind('products', 'product', 'product_id'),
 	kind('passes', 'pass', 'pass_id'),
+	kind('notifications', 'notification', 'notification_id', 'string'), -- `messageId` when sending one
 }
 
 -- local files and sync bookkeeping, meaningless at runtime
-local IDENTITY: { [string]: true } = { universe_id = true, place_id = true, product_id = true, pass_id = true }
+local IDENTITY: { [string]: true } =
+	{ universe_id = true, place_id = true, product_id = true, pass_id = true, notification_id = true }
 local function is_runtime_field(key: string): boolean
 	return key ~= 'conflicts'
 		and key ~= 'file'
@@ -89,7 +91,7 @@ local function emit_type(out: { string }, kind: kind, locks: { [string]: any })
 		table.insert(items, `{key}: {fields[key]}?`)
 	end
 	local data = if #items == 0 then '{}' else `\{ {table.concat(items, ', ')} }`
-	table.insert(out, `export type {kind.type_name} = \{ {kind.id_field}: number, data: {data} }\n`)
+	table.insert(out, `export type {kind.type_name} = \{ {kind.id_field}: {kind.id_type}, data: {data} }\n`)
 end
 
 -- entries not created yet get ids -1, -2, ... (unique in the module, never a real id)
@@ -98,6 +100,7 @@ local function emit_resources(out: { string }, kind: kind, locks: { [string]: an
 	for _, key in sorted_keys(locks) do
 		local entry = locks[key]
 		local id = entry[kind.id_field] or next_staged_id()
+		if kind.id_type == 'string' then id = literal(tostring(id)) end
 		table.insert(out, `\t\t{key_of(key)} = \{ {kind.id_field} = {id}, data = {literal(runtime_data(entry))} },\n`)
 	end
 	table.insert(out, '\t},\n')
@@ -174,7 +177,7 @@ local function generate(lock: state.lock, files: asset_files?): string
 
 	local resources = lock :: any
 	for _, kind in KINDS do
-		emit_type(out, kind, resources[kind.field])
+		emit_type(out, kind, resources[kind.field] or {})
 	end
 	table.insert(out, '\n')
 
@@ -187,7 +190,7 @@ local function generate(lock: state.lock, files: asset_files?): string
 	table.insert(out, 'return {\n')
 	table.insert(out, `\tuniverse_id = {lock.universe_id},\n`)
 	for _, kind in KINDS do
-		emit_resources(out, kind, resources[kind.field], next_staged_id)
+		emit_resources(out, kind, resources[kind.field] or {}, next_staged_id)
 	end
 
 	-- fallback for when ConfigService cant be reached: manifest value, else a value older locks still hold

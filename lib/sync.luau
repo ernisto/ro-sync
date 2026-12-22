@@ -5,6 +5,9 @@ local asset = require './resources/asset'
 local base = require './resources/base'
 local config = require './resources/config'
 local icon = require './resources/icon'
+local leaderboards = require './resources/leaderboards'
+local matchmaking = require './resources/matchmaking'
+local notification = require './resources/notification'
 local pass = require './resources/pass'
 local place = require './resources/place'
 local place_configuration = require './resources/place_configuration'
@@ -99,7 +102,8 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 	sync_logger.update(key, synced, local_changes)
 
 	-- refresh state
-	local ok, cloud_state = true, prev.input
+	-- a copy: prev.input takes the confirmed state before both are compared
+	local ok, cloud_state = true, table.clone(prev.input)
 	if not opts.ignore_cloud and get then
 		ok, cloud_state = ctx_log.try(get, opts.session, prev)
 		if not ok then
@@ -158,7 +162,8 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 	local confirmed_received = tbl.subtract(tbl.subtraction(confirmed_state, conflicted_changes), held)
 	base.apply_declared(input, confirmed_received, res.FIELDS)
 
-	local dropped = api.diff(expected, confirmed_state)
+	-- by the expected side: what the cloud filled in by itself wasnt dropped
+	local dropped = api.diff(confirmed_state, expected)
 	local applied = api.diff(cloud_state, confirmed_state)
 
 	tbl.apply(applied, conflicts)
@@ -172,7 +177,11 @@ local function await_reconcile<Lock>(res: any, resource: resource<Lock>, opts: s
 end
 local function await_try_reconcile<Lock>(res: any, resource: resource<Lock>, ctx: sync_ctx, snapshot: any?)
 	local ok, lock = ctx_log.try(await_reconcile, res, resource, ctx, snapshot)
-	if ok then resource.lock = lock end
+	if ok then
+		resource.lock = lock
+	else
+		sync_logger.summary.errors += 1 -- raised past await_reconcile, which counts its own failures
+	end
 end
 
 -- `configuration:` is its own resource (develop api) whose lock nests in the parent's; needs the parent synced first
@@ -226,6 +235,15 @@ local function await_sync_assets(resources: state.resources, opts: sync_opts)
 	resources.lock.assets = asset.create(opts.session, origin, input, resources.lock.assets or {})
 end
 
+-- place ids by manifest key, for resources that point at places
+local function place_ids_of(resources: state.resources): matchmaking.place_ids
+	local ids = {}
+	for _, resource in resources.places do
+		if resource.lock then ids[resource.key] = resource.lock.place_id end
+	end
+	return ids
+end
+
 local function await_reconcile_all(resources: state.resources, opts: sync_opts)
 	local snapshot = opts.snapshot or resources.lock
 	local ctx: sync_ctx = table.clone(opts :: any)
@@ -276,8 +294,25 @@ local function await_reconcile_all(resources: state.resources, opts: sync_opts)
 		end)
 	end
 
+	for _, resource in resources.notifications do
+		spawn(function()
+			await_try_reconcile(notification, resource, ctx, snapshot.notifications[resource.key])
+		end)
+	end
+	if resources.leaderboards then
+		spawn(function()
+			await_try_reconcile(leaderboards, resources.leaderboards, ctx, snapshot.leaderboards)
+		end)
+	end
+
 	for _, join in joins do
 		join()
+	end
+
+	-- assigns configurations to places, by the ids they have after their own sync
+	if resources.matchmaking then
+		local api = matchmaking.with_places(place_ids_of(resources))
+		await_try_reconcile(api, resources.matchmaking, ctx, snapshot.matchmaking)
 	end
 
 	await_sync_assets(resources, opts)

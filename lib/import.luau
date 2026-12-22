@@ -1,6 +1,9 @@
 local base = require '@lib/resources/base'
 local config = require '@lib/resources/config'
 local ctx_log = require '@utils/ctx_log'
+local leaderboards = require '@lib/resources/leaderboards'
+local matchmaking = require '@lib/resources/matchmaking'
+local notification = require '@lib/resources/notification'
 local pass = require '@lib/resources/pass'
 local place = require '@lib/resources/place'
 local product = require '@lib/resources/product'
@@ -15,6 +18,7 @@ type product_api = typeof(product)
 type place_api = typeof(place)
 type pass_api = typeof(pass)
 type config_api = typeof(config)
+type notification_api = typeof(notification)
 export type picker = (fallback: string, name: string, free: { string }) -> string
 
 type pending = { read: any, fallback: string, name: string }
@@ -209,6 +213,97 @@ local function await_import_configs(
 	end
 end
 
+local function await_import_notifications(
+	api: notification_api,
+	session: base.session,
+	universe_id: number,
+	resources: state.resources,
+	pick: picker?
+)
+	local keys: { [string]: string } = {}
+	for key, lock in resources.lock.notifications do
+		keys[lock.notification_id] = key
+	end
+
+	local function apply(key: string, read: any)
+		local data = { name = read.name, content = read.content }
+		resources.lock.notifications[key] = refreshed(
+			resources.lock.notifications[key],
+			{ universe_id = universe_id, notification_id = read.notification_id },
+			data
+		)
+
+		local input = resources.manifest.notifications[key]
+		resources.manifest.notifications[key] = if input
+			then state.mask_notification(data, input)
+			else tbl.applied(data :: any, { conflicts = {} })
+
+		sync_logger.imported(key, read.notification_id)
+	end
+
+	local pendings: { pending } = {}
+	for _, read in api.list(session, { universe_id = universe_id }) do
+		local key = keys[read.notification_id]
+			or rekey.matching_key(
+				resources.manifest.notifications,
+				resources.lock.notifications,
+				read,
+				notification.diff
+			)
+
+		if key then
+			apply(key, read)
+		else
+			table.insert(pendings, { read = read, fallback = `notification_{read.notification_id}`, name = read.name })
+		end
+	end
+	assign_pending(pendings, resources.manifest.notifications, resources.lock.notifications, pick, apply)
+end
+
+-- a resource there is one of per universe: entries of its maps the manifest lacks are added whole
+local function adopt(input: any, read: { [string]: any }, unset: string): any
+	local out = input and table.clone(input) or { conflicts = {} }
+	for field, value in read do
+		if type(value) ~= 'table' then
+			if out[field] == nil and value ~= unset then out[field] = value end
+			continue
+		end
+
+		local entries = table.clone(out[field] or {})
+		for key, entry in value do
+			if entries[key] == nil and entry ~= unset then entries[key] = entry end
+		end
+		if next(entries) ~= nil then out[field] = entries end
+	end
+	-- nothing there, nothing to manage
+	return if input == nil and next(tbl.subtraction(out, { conflicts = true })) == nil then nil else out
+end
+
+local function await_import_leaderboards(
+	api: any,
+	session: base.session,
+	universe_id: number,
+	resources: state.resources
+)
+	local read = api.get(session, { universe_id = universe_id })
+	resources.lock.leaderboards = refreshed(resources.lock.leaderboards, { universe_id = universe_id }, read)
+	resources.manifest.leaderboards = adopt(resources.manifest.leaderboards, read, 'none')
+	sync_logger.imported('leaderboards', universe_id)
+end
+
+-- after the places: it is written by their keys
+local function await_import_matchmaking(
+	api: any,
+	session: base.session,
+	universe_id: number,
+	resources: state.resources
+)
+	local read = api.get(session, { universe_id = universe_id })
+	resources.lock.matchmaking = refreshed(resources.lock.matchmaking, { universe_id = universe_id }, read)
+	resources.manifest.matchmaking = adopt(resources.manifest.matchmaking, read, 'default')
+	sync_logger.imported('matchmaking', universe_id)
+end
+
 local function await_import_all(session: base.session, resources: state.resources, universe_id: number, pick: picker?)
 	ctx_log.try(function()
 		await_import_places(place, session, universe_id, resources, pick)
@@ -225,6 +320,19 @@ local function await_import_all(session: base.session, resources: state.resource
 	ctx_log.try(function()
 		await_import_configs(config, session, universe_id, resources)
 	end)
+	ctx_log.try(function()
+		await_import_notifications(notification, session, universe_id, resources, pick)
+	end)
+	ctx_log.try(function()
+		await_import_leaderboards(leaderboards, session, universe_id, resources)
+	end)
+	ctx_log.try(function()
+		local place_ids = {}
+		for key, lock in resources.lock.places do
+			place_ids[key] = lock.place_id
+		end
+		await_import_matchmaking(matchmaking.with_places(place_ids), session, universe_id, resources)
+	end)
 end
 
 -- module
@@ -234,5 +342,8 @@ return table.freeze {
 	await_import_passes = await_import_passes,
 	await_import_places = await_import_places,
 	await_import_configs = await_import_configs,
+	await_import_notifications = await_import_notifications,
+	await_import_leaderboards = await_import_leaderboards,
+	await_import_matchmaking = await_import_matchmaking,
 	await_import_all = await_import_all,
 }

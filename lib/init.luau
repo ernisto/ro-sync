@@ -12,5 +12,8 @@ return table.freeze {
 		pass = require '@lib/resources/pass',
 		config = require '@lib/resources/config',
 		asset = require '@lib/resources/asset',
+		notification = require '@lib/resources/notification',
+		leaderboards = require '@lib/resources/leaderboards',
+		matchmaking = require '@lib/resources/matchmaking',
 	},
 }

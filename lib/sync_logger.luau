@@ -73,7 +73,7 @@ local function log_noop(key)
 	ctx_log.str(`{c.dim}= Skipping: {c.bold}{key}`)
 	summary.noops += 1
 end
-local function log_imported(key: string, id: number)
+local function log_imported(key: string, id: number | string)
 	ctx_log.str(`{c.purple}↓ Imported: {c.bold}{key}{c.reset} {c.dim}(id: {id})`)
 	summary.importeds += 1
 end

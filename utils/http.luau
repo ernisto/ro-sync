@@ -78,6 +78,13 @@ local function error_message(res: net.FetchResponse, body: any): string
 		local first = body.errors and body.errors[1]
 		local message = body.message or (first and first.message)
 		if message then return `{res.statusCode} {message}` end
+
+		-- configs api: one per rejected entry
+		local rejected = {}
+		for _, rejection in body.validationErrors or {} do
+			table.insert(rejected, rejection.message or rejection.code)
+		end
+		if #rejected > 0 then return `{res.statusCode} {table.concat(rejected, '\n')}` end
 	end
 	return `{res.statusCode} {res.statusMessage}`
 end

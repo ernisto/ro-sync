@@ -14,6 +14,7 @@ local state_fs = require '@cli/state_fs'
 local asset = require '@lib/resources/asset'
 local asset_files = require '@lib/asset_files'
 local config = require '@lib/resources/config'
+local notification = require '@lib/resources/notification'
 local pass = require '@lib/resources/pass'
 local place = require '@lib/resources/place'
 local product = require '@lib/resources/product'
@@ -73,6 +74,7 @@ if manifest then
 	stage_each(place, manifest.places, lock.places)
 	stage_each(product, manifest.products, lock.products)
 	stage_each(pass, manifest.passes, lock.passes)
+	stage_each(notification, manifest.notifications, lock.notifications)
 
 	for key, input in manifest.configs do
 		config.arrange(input, lock.configs[key])

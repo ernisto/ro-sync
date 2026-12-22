@@ -201,15 +201,15 @@ local function list(session: session, universe: universe_path): { [string]: conf
 end
 
 -- a pending draft would be published along with ours
-local function await_publish(session: session, universe_id: number, key: string, value: any, message: string)
-	local path = path_of(universe_id, key)
+-- `patch`: { entries } or its json
+local function await_publish(session: session, path: repository_path, patch: any, message: string)
 	local pending = try_read(cloud.config.get_draft, session, path)
 	base.check(
 		pending == nil or next(pending.entries or {}) == nil,
-		`universe {universe_id} has an unpublished config draft, publish or discard it before syncing {key}`
+		`universe {path.universe_id} has an unpublished {path.repository} draft, publish or discard it before syncing`
 	)
 
-	local draft = http.call(cloud.config.update_draft, session, path, { entries = { [key] = value } })
+	local draft = http.call(cloud.config.update_draft, session, path, patch)
 	http.call(cloud.config.publish, session, path, {
 		draftHash = draft.draftHash,
 		message = message,
@@ -228,17 +228,19 @@ local function update(session: session, lock: config_lock, patch: config_input):
 		patch.type == nil and patch.description == nil,
 		`config {lock.key}: type/description are read-only through open cloud, change them in creator hub`
 	)
-	await_publish(session, lock.universe_id, lock.key, patch.value, `ro-sync: update {lock.key}`)
+	local path = path_of(lock.universe_id, lock.key)
+	await_publish(session, path, { entries = { [lock.key] = patch.value } }, `ro-sync: update {lock.key}`)
 	return { value = patch.value } :: any
 end
 
 local function create(session: session, ctx: { universe_id: number }, input: config_input, key: string): config_lock
-	local entry = entries_of(session, path_of(ctx.universe_id, key))[key]
+	local path = path_of(ctx.universe_id, key)
+	local entry = entries_of(session, path)[key]
 	local tracks_value = input.value ~= nil
 
 	if not entry or tracks_value and not base.same(entry.value, input.value) then
 		local value = if tracks_value then input.value else ZERO[input.type]
-		await_publish(session, ctx.universe_id, key, value, `ro-sync: create {key}`)
+		await_publish(session, path, { entries = { [key] = value } }, `ro-sync: create {key}`)
 		entry = { value = value, description = entry and entry.description }
 	end
 
@@ -260,6 +262,9 @@ return table.freeze {
 	mask = base.mask,
 
 	stage = base.stage,
+
+	entries_of = entries_of,
+	await_publish = await_publish,
 
 	list = list,
 	get = get,

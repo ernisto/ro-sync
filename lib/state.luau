@@ -6,6 +6,9 @@ local asset = require '@lib/resources/asset'
 local base = require '@lib/resources/base'
 local config = require '@lib/resources/config'
 local icon = require '@lib/resources/icon'
+local leaderboards = require '@lib/resources/leaderboards'
+local matchmaking = require '@lib/resources/matchmaking'
+local notification = require '@lib/resources/notification'
 local pass = require '@lib/resources/pass'
 local place = require '@lib/resources/place'
 local place_configuration = require '@lib/resources/place_configuration'
@@ -30,6 +33,9 @@ export type input = {
 	thumbnails: { thumbnail.thumbnail_input }?,
 	icon: icon.icon_input?,
 	configs: { [string]: config.config_input },
+	notifications: { [string]: notification.notification_input },
+	leaderboards: leaderboards.leaderboards_input?,
+	matchmaking: matchmaking.matchmaking_input?,
 	assets: asset.assets_input?,
 }
 -- state holding every field the extending file doesnt write itself: merged on load, written back on save
@@ -45,6 +51,9 @@ export type lock = {
 	passes: { [string]: pass.pass_lock },
 	places: { [string]: place.place_lock },
 	configs: { [string]: config.config_lock },
+	notifications: { [string]: notification.notification_lock },
+	leaderboards: leaderboards.leaderboards_lock?,
+	matchmaking: matchmaking.matchmaking_lock?,
 	products: { [string]: product.product_lock },
 	thumbnails: { [string]: thumbnail.thumbnail_lock }, -- keyed by image hash
 	icon: icon.icon_lock?,
@@ -59,6 +68,11 @@ export type icon = { key: string, lock: icon.icon_lock?, input: icon.icon_input 
 export type place = { key: string, lock: place.place_lock?, input: place.place_input }
 export type universe = { key: string, lock: universe.universe_lock?, input: universe.universe_input }
 export type config = { key: string, lock: config.config_lock?, input: config.config_input }
+export type notification =
+	{ key: string, lock: notification.notification_lock?, input: notification.notification_input }
+export type leaderboards =
+	{ key: string, lock: leaderboards.leaderboards_lock?, input: leaderboards.leaderboards_input }
+export type matchmaking = { key: string, lock: matchmaking.matchmaking_lock?, input: matchmaking.matchmaking_input }
 export type resources = {
 	thumbnails: { thumbnail },
 	icon: icon?,
@@ -67,13 +81,16 @@ export type resources = {
 	passes: { pass },
 	universe: universe?,
 	configs: { config },
+	notifications: { notification },
+	leaderboards: leaderboards?,
+	matchmaking: matchmaking?,
 	manifest: manifest,
 	lock: lock,
 }
 
 -- constructors
 local function create_input(owner: owner): manifest
-	return { owner = owner, products = {}, passes = {}, places = {}, configs = {} }
+	return { owner = owner, products = {}, passes = {}, places = {}, configs = {}, notifications = {} }
 end
 local function create_state(universe_id: number): lock
 	return {
@@ -83,6 +100,7 @@ local function create_state(universe_id: number): lock
 		thumbnails = {},
 		places = {},
 		configs = {},
+		notifications = {},
 		assets = {},
 	}
 end
@@ -123,6 +141,14 @@ local function parse_manifest(content: buffer): manifest
 	for key, entry in data.configs do
 		config.parse_input(entry, `manifest.configs.{key}`)
 	end
+
+	data.notifications = base.string_map(data.notifications, 'manifest.notifications')
+	for key, entry in data.notifications do
+		notification.parse_input(entry, `manifest.notifications.{key}`)
+	end
+
+	if data.leaderboards ~= nil then leaderboards.parse_input(data.leaderboards, 'manifest.leaderboards') end
+	if data.matchmaking ~= nil then matchmaking.parse_input(data.matchmaking, 'manifest.matchmaking') end
 
 	if data.assets ~= nil then asset.parse_input(data.assets, 'manifest.assets') end
 	return data
@@ -187,6 +213,20 @@ local function parse_lock_data(data: any): lock
 		config.parse_lock(entry, `lock.configs.{key}`, key)
 	end
 
+	data.notifications = base.string_map(data.notifications, 'lock.notifications')
+	for key, entry in data.notifications do
+		notification.parse_lock(entry, `lock.notifications.{key}`)
+	end
+
+	if data.leaderboards ~= nil then
+		base.req(data.leaderboards, 'table', 'lock.leaderboards')
+		leaderboards.parse_lock(data.leaderboards, 'lock.leaderboards')
+	end
+	if data.matchmaking ~= nil then
+		base.req(data.matchmaking, 'table', 'lock.matchmaking')
+		matchmaking.parse_lock(data.matchmaking, 'lock.matchmaking')
+	end
+
 	data.assets = asset.parse_lock(data.assets, 'lock.assets')
 	return data
 end
@@ -195,8 +235,15 @@ local function parse_lock(content: buffer): lock
 end
 
 -- resource maps both files can hold entries of
-local ENTRY_MAPS: { [string]: true } =
-	{ products = true, passes = true, places = true, configs = true, thumbnails = true, assets = true }
+local ENTRY_MAPS: { [string]: true } = {
+	products = true,
+	passes = true,
+	places = true,
+	configs = true,
+	notifications = true,
+	thumbnails = true,
+	assets = true,
+}
 
 -- extended fields replace the ones the extending file doesnt own;
 -- owned maps keep their entries and take the extension's other ones, which stay the extension's on save
@@ -240,6 +287,9 @@ local function encode_manifest(data: manifest): string
 	out.places = base.encode_map(data.places, place.encode_input)
 	out.passes = base.encode_map(data.passes, pass.encode_input)
 	out.configs = base.encode_map(data.configs, config.encode_input)
+	out.notifications = base.encode_map(data.notifications or {}, notification.encode_input)
+	out.leaderboards = data.leaderboards and leaderboards.encode_input(data.leaderboards)
+	out.matchmaking = data.matchmaking and matchmaking.encode_input(data.matchmaking)
 
 	if data.universe then
 		local encoded = universe.encode_input(data.universe)
@@ -257,6 +307,7 @@ local function encode_lock_data(data: lock): { [string]: any }
 	out.thumbnails = base.encode_map(data.thumbnails, thumbnail.encode_lock_entry)
 	out.places = base.encode_map(data.places, place.encode_lock_entry)
 	out.configs = base.encode_map(data.configs, config.encode_lock_entry)
+	out.notifications = if next(data.notifications or {}) then data.notifications else nil
 	out.icon = if data.icon then icon.encode_lock_entry(data.icon) else nil
 	out.assets = if data.assets and next(data.assets) then data.assets else nil
 	return out
@@ -319,12 +370,17 @@ local function pull_declared(manifest: manifest, lock: lock)
 	for key, input in manifest.configs do
 		pull_entry(input, lock.configs[key])
 	end
+	for key, input in manifest.notifications do
+		pull_entry(input, lock.notifications[key])
+	end
 	for key, input in manifest.places do
 		pull_entry(input, lock.places[key], place.FIELDS, place_configuration.FIELDS)
 	end
 	if manifest.universe then
 		pull_entry(manifest.universe, lock.universe, universe.FIELDS, universe_configuration.FIELDS)
 	end
+	if manifest.leaderboards then pull_entry(manifest.leaderboards, lock.leaderboards, leaderboards.FIELDS) end
+	if manifest.matchmaking then pull_entry(manifest.matchmaking, lock.matchmaking, matchmaking.FIELDS) end
 end
 
 local function build_resources(inputs: manifest, locks: lock): resources
@@ -359,6 +415,20 @@ local function build_resources(inputs: manifest, locks: lock): resources
 		table.insert(configs, { key = key, input = input, lock = locks.configs[key] })
 	end
 
+	inputs.notifications = inputs.notifications or {}
+	locks.notifications = locks.notifications or {}
+	rekey.orphans(inputs.notifications, locks.notifications, notification.diff)
+
+	local notifications = {}
+	for key, input in inputs.notifications do
+		table.insert(notifications, { key = key, input = input, lock = locks.notifications[key] })
+	end
+
+	local leaderboards_entry = inputs.leaderboards
+		and { key = 'leaderboards', input = inputs.leaderboards, lock = locks.leaderboards }
+	local matchmaking_entry = inputs.matchmaking
+		and { key = 'matchmaking', input = inputs.matchmaking, lock = locks.matchmaking }
+
 	local thumbnails = {}
 	for i, input in inputs.thumbnails or {} :: { thumbnail.thumbnail_input } do
 		local lock = input.image_file and locks.thumbnails[input.image_file.hash]
@@ -374,6 +444,9 @@ local function build_resources(inputs: manifest, locks: lock): resources
 		places = places,
 		universe = universe_entry,
 		configs = configs,
+		notifications = notifications,
+		leaderboards = leaderboards_entry,
+		matchmaking = matchmaking_entry,
 		manifest = inputs,
 		lock = locks,
 	}
@@ -407,4 +480,5 @@ return table.freeze {
 	mask_place = place.mask,
 	mask_pass = pass.mask,
 	mask_config = config.mask,
+	mask_notification = notification.mask,
 }

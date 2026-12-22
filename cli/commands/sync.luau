@@ -191,6 +191,9 @@ local snapshot = {
 	passes = table.clone(lock.passes),
 	places = table.clone(lock.places),
 	configs = table.clone(lock.configs),
+	notifications = table.clone(lock.notifications),
+	leaderboards = lock.leaderboards and table.clone(lock.leaderboards),
+	matchmaking = lock.matchmaking and table.clone(lock.matchmaking),
 	assets = lock.assets and table.clone(lock.assets),
 	universe_id = lock.universe_id,
 }

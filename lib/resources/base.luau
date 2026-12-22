@@ -14,6 +14,17 @@ export type file = input_file | lock_file | api_file
 export type field_spec = { any }
 export type field_map = { [string]: field_spec }
 
+-- nested map of a table whose keys are the user's, each holding `entry` fields (nil: plain values).
+-- Answers lookups only, so validation has to go through the entries itself
+local function map_of(entry: field_map?): field_map
+	local spec: field_spec = { '', if entry then 'table' else 'any', entry :: any }
+	return setmetatable({}, {
+		__index = function()
+			return spec
+		end,
+	}) :: any
+end
+
 -- validation
 local function check(cond: boolean, msg: string)
 	if not cond then error(msg, 0) end
@@ -81,7 +92,7 @@ local function validate_map(input: { [string]: any }, map: field_map, label: str
 			)
 			continue
 		end
-		opt(value, kind, `{label}.{field}`)
+		if kind ~= 'any' then opt(value, kind, `{label}.{field}`) end
 		if value == nil or not nested then continue end
 
 		if value[1] == nil then
@@ -146,12 +157,14 @@ end
 -- a nested field map diffs to its changed fields only, so a partial sub-table never differs by what it leaves out
 local function diff_map(from: { [string]: any }, to: { [string]: any }, map: field_map): { [string]: any }
 	local out = {}
-	for field, spec in map do
-		local prev, new = from[field], to[field]
+	for field, new in to do
+		local spec, prev = map[field], from[field]
+		if not spec then continue end
+
 		if spec[3] and both_maps(prev, new) then
 			local changes = diff_map(prev, new, spec[3])
 			if next(changes) ~= nil then out[field] = changes end
-		elseif new ~= nil and not same(prev, new) then
+		elseif not same(prev, new) then
 			out[field] = new
 		end
 	end
@@ -301,6 +314,7 @@ return table.freeze {
 	mask = mask,
 	json_of = json_of,
 
+	map_of = map_of,
 	from_api = from_api,
 	to_api = to_api,
 

@@ -77,6 +77,7 @@ configs:
 		passes = {},
 		thumbnails = {},
 		places = {},
+		notifications = {},
 		configs = { skillpoints = { universe_id = sm.UNIVERSE_ID, key = 'skillpoints', input = { type = 'json' } } },
 	}
 	expect.falsy(encoded:find("'key'", 1, true), 'key is the map key, not stored')
@@ -93,6 +94,7 @@ function run.lock_stores_value_hash_and_diffs_against_it()
 		passes = {},
 		thumbnails = {},
 		places = {},
+		notifications = {},
 		configs = { motd = { universe_id = sm.UNIVERSE_ID, key = 'motd', input = { type = 'string', value = 'hi' } } },
 	}
 	expect.falsy(encoded:find("'hi'", 1, true), 'value itself stays out of the lock')
